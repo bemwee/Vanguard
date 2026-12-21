@@ -37,7 +37,7 @@ Some features need a licence key. A key is personal to you and may not be shared
 
 **No subscriptions and no surprise charges:**
 
-* Vanguard contains no payments and never asks for a card or bank details.
+* Premium keys are paid. It is a **one-time payment** made directly to the seller, before you get the key. The program itself takes no payments and never asks for card or bank details.
 * A key has a fixed length, or is lifetime. When it runs out, it simply ends. **Nothing renews by itself**, so there is nothing to cancel.
 * There is no free trial that turns into a paid plan.
 * The License page shows how much time is left, and **Remove my key** removes the key at any time.

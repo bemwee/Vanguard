@@ -13,7 +13,7 @@
 | Does Vanguard use AI? | **No** (section 4) |
 | Are files uploaded to cloud storage? | **No.** There is no cloud storage and no storage bucket (section 5) |
 | Is data sold, or used for advertising? | **No, never** |
-| Are there payments or subscriptions in the program? | **No** (see the [Terms](TERMS.md), section 5) |
+| Does Vanguard cost money? | **Premium keys are paid**: a one-time payment, no subscription. You pay the seller directly (on Discord, by crypto or gift card), not inside the program. See section 7 and the [Terms](TERMS.md), section 5 |
 
 ## 1. Who is responsible
 
@@ -79,7 +79,7 @@ For licensing, Vanguard creates an anonymous ID such as `VM-3F9A2C71B0D4`. It is
 
 ## 7. If you buy a key
 
-The program itself takes no payments. When you buy a key from us, we receive:
+Premium keys are sold for money. You pay the seller directly, not inside the program. When you buy a key from us, we receive:
 
 | What | Why | Legal basis (GDPR) |
 | --- | --- | --- |

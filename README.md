@@ -101,7 +101,7 @@ Chat and embeds from the panel, Rich Presence for the bot, a bot profile editor,
 * **No telemetry.** No analytics, no advertising, no tracking.
 * **Tokens are encrypted** with your Windows account (DPAPI) and only sent to Discord.
 * **No AI.** Auto Moderation uses rules you set. No message goes to an AI service.
-* **No cloud storage, no uploads to us, no subscriptions, no payments in the program.** Keys are a one-time purchase with a 14-day refund (see the [Terms](TERMS.md), section 5).
+* **No cloud storage, no uploads to us, no subscriptions.** Premium keys are paid: a one-time purchase from the seller, outside the program, with a 14-day refund (see the [Terms](TERMS.md), section 5).
 * **It does save data on your PC**, including messages from your server, so features like the event log work. You can delete it at any time.
 * **Only two outside companies are contacted:** Discord (to run the bot) and GitHub (for updates, News and the revocation list).
 * **Updates are signed.** A downloaded update is installed only if it carries the owner's Ed25519 signature.
