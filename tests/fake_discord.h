@@ -1,0 +1,100 @@
+// fake_discord.h - an in-memory Discord for tests. Implements Net: REST routes + a scriptable gateway.
+#pragma once
+#include <deque>
+#include <mutex>
+#include <map>
+#include <set>
+#include "../src/core/net.h"
+#include "../src/core/json.h"
+#include "../src/core/util.h"
+
+namespace fake {
+using namespace vg;
+
+struct Guild {
+    std::string id, name, owner;
+    std::vector<Json> channels, roles;
+    std::map<std::string, Json> members;       // uid -> member json (with .user)
+    std::map<std::string, std::string> bans;   // uid -> reason
+    bool botMayManageChannels = true, botMayManageRoles = true, botMayAdd = true, botMayBulkBan = true;
+    bool communityServer = true;
+};
+
+class Discord : public Net {
+public:
+    mutable std::recursive_mutex mu;                        // the gateway thread and the test thread both touch this
+    std::string botToken = "BOTTOKEN_" + std::string(40, 'x');
+    std::string botId = "900";
+    std::set<std::string> altTokens;                         // more tokens that Discord also accepts for the same bot (a second saved bot in the Bots page)
+    std::map<std::string, Guild> guilds;
+    std::map<std::string, Json> users;                      // known users
+    std::map<std::string, std::string> accessTokens;        // access token -> uid
+    std::map<std::string, std::string> refreshTokens;       // refresh token -> uid
+    std::set<std::string> invalidAccess;                    // access tokens Discord refuses
+    std::set<std::string> noDm;                             // users with closed DMs
+    std::vector<std::string> log;                           // "METHOD /path"
+    std::vector<Json> sent;                                 // {channel_id, content, embeds...} messages the bot sent
+    std::vector<std::pair<std::string, std::string>> dms;   // uid -> text
+    std::map<std::string, std::vector<Json>> messages;      // channel -> messages (for history/purge)
+    std::vector<Json> replies;                              // interaction answers: {kind:'callback'|'edit', id, token, body}
+    std::vector<std::string> reactions;                      // "channel:message:emoji"
+    std::set<std::string> inVoice;                           // people sitting in a voice channel
+    Json commandsRegistered;                                // last body of PUT /applications/{id}/commands
+    std::map<std::string, Json> auditLast;                  // last X-Audit-Log-Reason per "METHOD path"
+    int force429 = 0, force500 = 0;                         // next N requests answer 429 / 500
+    std::string failContains;                               // every request whose "METHOD /path" contains this answers 403 (empty = off)
+    int failStatus = 403;
+    int nextId = 1000;
+    int memberReadStatus = 200;                             // set 403 to simulate the Server Members Intent being off
+    std::string clientId = "111222333444555666", clientSecret = "secret";
+    Json botProfile = Json::object(), appProfile = Json::object();
+    std::vector<std::string> gatewayScript;                 // unused by REST
+    std::deque<std::string> gwOut;                          // messages the fake gateway will deliver to the bot
+    std::vector<std::string> gwIn;                          // messages the bot sent to the gateway
+    int gwCloseAfter = -1;
+    struct WsState { bool closed = false; int closeCode = 0; };
+
+    std::string newId() { return std::to_string(nextId++); }
+    Json mkUser(const std::string& id, const std::string& name, bool bot = false) {
+        Json u = Json::object(); u["id"] = id; u["username"] = name; u["bot"] = bot; users[id] = u; return u;
+    }
+    Guild& addGuild(const std::string& id, const std::string& name, const std::string& owner = "1") {
+        Guild g; g.id = id; g.name = name; g.owner = owner;
+        Json ev = Json::object(); ev["id"] = id; ev["name"] = "@everyone"; ev["position"] = 0; ev["permissions"] = "1071698660929"; ev["managed"] = false; ev["color"] = 0; ev["hoist"] = false; ev["mentionable"] = false;
+        g.roles.push_back(ev);
+        guilds[id] = g; return guilds[id];
+    }
+    Json addRole(const std::string& gid, const std::string& id, const std::string& name, int pos, const std::string& perms = "0") {
+        Json r = Json::object(); r["id"] = id; r["name"] = name; r["position"] = pos; r["permissions"] = perms; r["managed"] = false; r["color"] = 0; r["hoist"] = false; r["mentionable"] = false;
+        guilds[gid].roles.push_back(r); return r;
+    }
+    Json addChannel(const std::string& gid, const std::string& id, const std::string& name, int type = 0, const std::string& parent = "", int pos = 0) {
+        Json c = Json::object(); c["id"] = id; c["name"] = name; c["type"] = type; c["position"] = pos;
+        if (!parent.empty()) c["parent_id"] = parent;
+        guilds[gid].channels.push_back(c); return c;
+    }
+    Json addMember(const std::string& gid, const std::string& uid, const std::string& name, const std::vector<std::string>& roles = {}, bool bot = false, const std::string& nick = "") {
+        Json m = Json::object(); m["user"] = mkUser(uid, name, bot);
+        if (!nick.empty()) m["nick"] = nick;
+        Json r = Json::array(); for (auto& x : roles) r.push(x); m["roles"] = r; m["joined_at"] = "2024-01-02T03:04:05.000000+00:00";
+        guilds[gid].members[uid] = m; return m;
+    }
+    void addLogin(const std::string& uid, const std::string& access, const std::string& refresh) { accessTokens[access] = uid; refreshTokens[refresh] = uid; }
+    int count(const std::string& prefix) const { std::lock_guard<std::recursive_mutex> l(mu); int n = 0; for (auto& l : log) if (startsWith(l, prefix)) n++; return n; }
+    bool saw(const std::string& line) const { std::lock_guard<std::recursive_mutex> l(mu); for (auto& l : log) if (l == line) return true; return false; }
+
+    HttpResponse http(const HttpRequest& req) override;
+    std::unique_ptr<WebSocket> openSocket(const std::string& url, std::string& err) override;
+
+    // -- helpers used by the gateway fake
+    void deliver(const std::string& op) { std::lock_guard<std::recursive_mutex> l(mu); gwOut.push_back(op); }
+
+private:
+    HttpResponse reply(int status, const Json& body = Json(), const Headers& h = {}) {
+        HttpResponse r; r.status = status; r.headers = h; if (!body.isNull()) r.body = body.dump(); return r;
+    }
+    HttpResponse err(int status, int code, const std::string& msg) { Json j = Json::object(); j["code"] = code; j["message"] = msg; return reply(status, j); }
+    HttpResponse route(const HttpRequest& req, const std::string& method, const std::vector<std::string>& seg, const std::map<std::string, std::string>& q, const Json& body, const std::string& auth);
+};
+
+}  // namespace fake

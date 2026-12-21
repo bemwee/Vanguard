@@ -1,0 +1,35 @@
+// vanguard.rc - the program's icon, its manifest (high-DPI, UTF-8) and the version shown in the file's Properties.
+// Keep the numbers in step with src/core/version.h (a test checks that they match).
+#define VG_VERSION_NUMBER 12,0,0,0
+#define VG_VERSION_TEXT "12.0.0"
+
+1 ICON "vanguard.ico"
+1 24 "vanguard.manifest"
+
+1 VERSIONINFO
+ FILEVERSION VG_VERSION_NUMBER
+ PRODUCTVERSION VG_VERSION_NUMBER
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "Vanguard"
+            VALUE "FileDescription", "Vanguard - Discord bot control panel"
+            VALUE "FileVersion", VG_VERSION_TEXT
+            VALUE "InternalName", "Vanguard"
+            VALUE "OriginalFilename", "Vanguard.exe"
+            VALUE "ProductName", "Vanguard"
+            VALUE "ProductVersion", VG_VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

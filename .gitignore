@@ -1,0 +1,13 @@
+# built files
+build/
+*.obj
+*.res
+*.exe
+
+# secrets - these must never be committed or shared
+vanguard_private_key.txt
+vanguard_owner.json
+issued_keys.txt
+owner_tools/
+*.pem
+.env

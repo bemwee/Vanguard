@@ -1,0 +1,126 @@
+# Vanguard Privacy Policy
+
+*Last updated: 21 December 2026 (applies to Vanguard 12.0.0 and newer)*
+
+**The short version:** Vanguard runs on **your own computer**. The people who made it do not run a server for it, so we never receive your bot token, your messages, your members or your files. Everything below is about what the program does on your PC and which internet addresses it talks to.
+
+| Question | Answer |
+| --- | --- |
+| Does the program send your data to its makers? | **No.** We have no server, and nothing is sent to us |
+| Do we get data if you **buy a key**? | **Yes**, what is needed for the sale (section 7) |
+| Does Vanguard store data? | **Yes, on your own PC**, including messages and member data from your Discord server (section 2) |
+| Which other companies does the program contact? | **Discord and GitHub**, nobody else (section 3) |
+| Does Vanguard use AI? | **No** (section 4) |
+| Are files uploaded to cloud storage? | **No.** There is no cloud storage and no storage bucket (section 5) |
+| Is data sold, or used for advertising? | **No, never** |
+| Are there payments or subscriptions in the program? | **No** (see the [Terms](TERMS.md), section 5) |
+
+## 1. Who is responsible
+
+Vanguard is published at <https://github.com/bemwee/Vanguard>. Because the program runs only on your computer, **you** are the one who decides what happens with the data it handles (for example the messages of your Discord server). If you run a bot for other people, you are responsible to them for it, and Discord's rules and the law where you live apply to you.
+
+For the data we receive when you buy a key (section 7), **we** are responsible. To reach us about it, write to us in the same place where you bought the key.
+
+Questions about this policy: open an issue at <https://github.com/bemwee/Vanguard/issues>. Never put a token, a key or private data in an issue.
+
+## 2. What is stored on your computer
+
+Everything is kept in one folder, `%APPDATA%\VanguardRestore` (paste that into the Explorer address bar to open it). Nothing in it is sent to us.
+
+| What | Why |
+| --- | --- |
+| Bot token(s), the OAuth client secret | to log the bot in. Encrypted with your Windows account (DPAPI), so another Windows user on the same PC can't read them from the file. If Windows can't encrypt on your PC, they are saved without encryption, so keep the data folder private |
+| Settings, server settings, module settings | so Vanguard remembers how you set it up |
+| Cases (warnings, timeouts, kicks, bans), notes, the action log | the moderation history you asked it to keep |
+| Message archive (`messages.jsonl`) | the Moderation page, "deleted message" views, the Event Log and `/snipe`. It holds the text and the attachment links of messages the bot could see. The archive is capped in size and the oldest messages are dropped |
+| Ticket transcripts (`transcripts\`) | a text copy of a ticket when it is closed. The last part of it is also posted in the Discord channel you chose for ticket notices |
+| "Keep roles" memory, watchlist, scheduled-message timers | so those modules work after a restart |
+| Saved copies of servers (restore feature) | the server copies you made |
+| Members who verified (OAuth tokens) | only if you use the verify/restore-members feature. Encrypted like the bot token |
+| `crash.txt` | written only if the program crashes, so you have something to send when you ask for help |
+| Your licence key and a **computer ID** (see 6) | to check the licence |
+
+You can read, copy or delete any of it. Message saving is **on** by default while the bot is online; you can switch it off on the **Database** page. That page also deletes old messages, or all saved messages of one server. Deleting the folder removes everything (this also removes your settings and your bot token). Data is kept until you delete it; only the message archive drops its oldest entries by itself, when it is full. The **Settings** page has an "Open data folder" button.
+
+## 3. Where Vanguard connects to
+
+The only outside companies Vanguard contacts are these two:
+
+* **Discord** (Discord Inc.: its API, gateway and image servers). This is how the bot works: reading the events your bot is allowed to see, and doing what you tell it. What Discord does with that is covered by [Discord's privacy policy](https://discord.com/privacy).
+* **GitHub** (GitHub, Inc., owned by Microsoft: its website, API and download servers), to
+  * check for a new version and download it (the download is checked against a digital signature before it is installed; you can switch the automatic check off in Settings),
+  * read the News page and the list of revoked licences, both signed by the owner.
+
+  These are ordinary web requests, so GitHub (like any website) can see your IP address and that a request was made. Vanguard does not send your bot token, your computer ID, your messages or any server data to GitHub. [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) covers what it does with those requests.
+On your own PC there is also **a small listener** (`localhost`, port 8765 by default) for the "verify" link. It only runs while you switch the verify feature on, and only your computer can reach it unless you make it public yourself.
+
+If you use a Rich Presence feature, Vanguard also talks to the Discord app installed on the same PC.
+
+There is **no telemetry**, no analytics, no advertising and no tracking in Vanguard, and it does not contact any server operated by its authors.
+
+## 4. Artificial intelligence
+
+Vanguard has **no AI in it**. Auto Moderation works with fixed rules (word lists, link lists, counters) that you set. No message, name or file is sent to an AI service, and none is used to train AI.
+
+AI tools were used to help write parts of the source code and these documents. They have no connection to the program you run or to your data.
+
+## 5. Uploads and files
+
+Vanguard has no upload service, no cloud storage and no public storage bucket.
+
+* If you send a file or picture through the bot, it goes to **Discord** and is stored by Discord. Delete the Discord message to remove it there.
+* For attachments that members post, Vanguard saves the **link**, not the file.
+* Full ticket transcripts and saved server copies are files on **your** PC.
+* Deleting a message in Discord does **not** delete the copy in your local message archive. Delete that on the Database page.
+
+## 6. The computer ID
+
+For licensing, Vanguard creates an anonymous ID such as `VM-3F9A2C71B0D4`. It is a one-way hash of a few identifiers of your PC (on Windows: the machine GUID, the C: drive serial number and the computer name). It cannot be turned back into those values. The ID **stays on your PC** and is compared there with the signed list of revoked licences; it is not uploaded. You only share it if you choose to, for example to ask for support (**Settings → Copy ID**).
+
+## 7. If you buy a key
+
+The program itself takes no payments. When you buy a key from us, we receive:
+
+| What | Why | Legal basis (GDPR) |
+| --- | --- | --- |
+| Your Discord name and ID, or your email address, and our messages about the purchase | to deliver the key, help you and handle refunds | needed for the contract, Art. 6(1)(b) |
+| What you bought, when, the price and the key ID | to deliver the key and keep the records the law asks for | contract, Art. 6(1)(b), and legal duty, Art. 6(1)(c) |
+| For crypto: the transaction and the wallet address | to check the payment and make refunds | contract, Art. 6(1)(b) |
+| For gift cards or Discord gifts: the code | to receive the payment | contract, Art. 6(1)(b) |
+| If a key or computer is revoked: its key ID or anonymous computer ID and the reason | to stop abuse | our legitimate interest in preventing abuse, Art. 6(1)(f) |
+
+* **Who else sees it:** Discord, if we talk or you pay there; the middleman, if one is used for the trade (your Discord name, the payment or gift card code, and the key; you are told who it is before you pay); the company that issued the gift card, when it is redeemed; and tax authorities or advisers when the law requires it. **Crypto transactions are public on the blockchain for good**, and nobody can delete them. The list of revoked IDs is published on GitHub, without names.
+* **Outside the EU:** Discord and GitHub are US companies, so data they handle can be processed in the United States. Their privacy policies explain the safeguards they use.
+* **How long:** sales records as long as tax law requires. Everything else is deleted when it is no longer needed for the key, a refund or a dispute.
+* You need to give us this data to buy a key. Without it we can't deliver one. There are no automated decisions about you, and we never sell the data.
+
+## 8. Messages and members you handle as a moderator
+
+When your bot is online it receives data that Discord sends to it: messages, members, roles, voice states and so on, depending on the intents you enable. Vanguard uses them to run the features you switched on (Auto Moderation, event log, tickets, ...). Please think about what the people in your server expect:
+
+* Tell your members that moderation and logging exist (a rules channel is the usual place). There is a text you can copy in [SERVER_NOTICE.md](SERVER_NOTICE.md).
+* Delete personal data when someone asks. Archived messages can be deleted on the Database page; cases, notes and transcripts are files in the data folder.
+* If someone may be in danger, act yourself: see "If someone is in danger" in the [Terms](TERMS.md), section 7.
+* Do not use the data for anything except running your server.
+
+Discord's Developer Policy also applies to every bot. You are the developer of your own bot application.
+
+## 9. Children
+
+Vanguard is a tool for server owners and moderators. Discord's minimum age applies to everyone who uses it. It is not directed at children.
+
+## 10. Security
+
+Secrets are encrypted with Windows DPAPI, updates must carry the owner's signature, and files you did not create are never executed. No software is perfect. Keep your Windows account protected, never share the data folder, and if a token leaks, **reset it in the Discord Developer Portal at once**. Report security problems privately (see [SECURITY.md](SECURITY.md)).
+
+## 11. Your rights
+
+The data the program saves is on your PC, so you can see, change and delete it yourself. We have no copy of it.
+
+For the data we hold about a **purchase**, you can ask us for a copy, to correct it, delete it, limit its use or move it to someone else, and you can object to its use. Write to us in the same place where you bought the key; we answer within one month, for free. Some sales records can't be deleted before the time tax law sets. You can also complain to the data protection authority of your country ([list for the EU](https://www.edpb.europa.eu/about-edpb/about-edpb/members_en)).
+
+If you are a **member of a Discord server** that uses Vanguard, ask the people who run that server. They hold the data, not we.
+
+## 12. Changes
+
+If this policy changes, the new version is published in this repository with a new date, and the changes are visible in its history. If a change means that Vanguard would send data to anyone new, the release notes will say so.
