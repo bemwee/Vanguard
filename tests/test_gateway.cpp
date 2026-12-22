@@ -246,10 +246,10 @@ TEST(gateway_fatal_and_intents_close_codes) {
         CHECK(waitFor([&] { return !r.gw->wantOpen(); }));
         r.gw->stop();
     }
+    // an ordinary drop: tries again
     {
         GwRig r;
         r.d.deliver("CLOSE:4000");
-        // an ordinary drop: tries again
         r.gw->start();
         CHECK(waitFor([&] { return r.d.count("WS ") >= 2; }));
         r.gw->stop();

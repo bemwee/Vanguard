@@ -56,11 +56,11 @@ struct GhError : std::runtime_error {
     GhError(int s, const std::string& m) : std::runtime_error(m), status(s), msg(m) {}
 };
 
+// role 0 member, 1 co-founder, 2 founder; days 0 = lifetime
 struct KeySpec {
     int role = 0;
     double days = 7;
     int count = 1;
-    // role 0 member, 1 co-founder, 2 founder; days 0 = lifetime
 };
 
 struct ExeInfo {
@@ -126,8 +126,5 @@ private:
     Net* net_;
 };
 
-// namespace owner
 }  // namespace owner
-
-// namespace vg
 }  // namespace vg

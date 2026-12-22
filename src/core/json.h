@@ -142,5 +142,4 @@ inline Json jarr(std::initializer_list<Json> v) {
     return a;
 }
 
-// namespace vg
 }  // namespace vg

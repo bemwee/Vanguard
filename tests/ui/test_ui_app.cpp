@@ -31,10 +31,10 @@ TEST(ui_settings_switches_speed_and_reset) {
     u.click("set.speed#0");
     u.idle();
     CHECK(cfgOf(u)["options"]["delay_seconds"].asNum() < 0.6);
+    // typed values save by themselves after a pause
     u.type("set.delay", "7");
     u.blur();
     u.secs(1.2);
-    // typed values save by themselves after a pause
     u.idle();
     CHECK_EQ((long long)cfgOf(u)["options"]["delay_seconds"].asNum(), 7LL);
     u.type("set.delay", "500");
@@ -105,9 +105,9 @@ TEST(ui_license_activate_and_remove) {
     u.idle();
     CHECK(u.seen("Free plan"));
     CHECK(u.seen("FREE"));
+    // nothing typed
     u.click("lic.activate");
     u.idle();
-    // nothing typed
     CHECK(u.seen("Paste your key"));
     u.type("lic.key", "VNGD-AAAA-1111");
     u.click("lic.activate");
@@ -155,10 +155,10 @@ TEST(ui_license_enter_key_activates_and_founder_key_shows_owner_in_the_menu) {
     u.idle();
     CHECK(!u.has("nav.owner"));
     std::string founder = license::makeKey(kSeed, 1, 2, 0, 500, 0);
+    // Enter works as well as the button
     u.type("lic.key", founder);
     u.enter();
     u.idle();
-    // Enter works as well as the button
     u.idle();
     CHECK(u.st()["license"]["active"].asBool());
     CHECK(u.seen("MAIN FOUNDER"));
@@ -201,36 +201,36 @@ TEST(ui_news_list_read_and_refresh) {
 
 TEST(ui_updates_check_install_restart) {
     Ui u(false);
-    // the owner has published 12.1.0
+    // the owner has published 12.3.0
     {
         owner::OwnerConfig oc = orig::cfgFor(u.r.g);
         owner::Kit kit(&u.r.g, oc);
         kit.publicKeyHex = kPub;
         kit.issuedLog = u.r.td.file("issued.txt");
         std::string exe = u.r.td.file("pub.exe");
-        writeFile(exe, orig::fakeExe("12.1.0"));
+        writeFile(exe, orig::fakeExe("12.3.0"));
         kit.publish(exe, "Shiny new things");
     }
     u.go(Page::Updates);
     u.idle();
-    CHECK(u.seen("12.0.0"));
+    CHECK(u.seen("12.2.0"));
     u.click("up.check");
     u.idle();
     u.idle();
     u.secs(0.5);
     CHECK(u.st()["update"]["available"].asBool());
-    CHECK(u.seen("12.1.0"));
+    CHECK(u.seen("12.3.0"));
     CHECK(u.seen("Shiny new things"));
     CHECK(u.has("up.install"));
     u.click("up.install");
     u.idle();
     u.idle();
     u.secs(0.5);
-    CHECK_EQ(u.st()["update"]["installed"].asStr(), "12.1.0");
+    CHECK_EQ(u.st()["update"]["installed"].asStr(), "12.3.0");
     CHECK(u.has("up.restart"));
     std::string now;
     readFile(u.r.plat.exePath, now);
-    CHECK(now.find(orig::mark("12.1.0")) != std::string::npos);
+    CHECK(now.find(orig::mark("12.3.0")) != std::string::npos);
     u.click("up.restart");
     u.idle();
     u.frame();
@@ -310,8 +310,8 @@ TEST(ui_owner_setup_wizard_find_pick_save) {
     CHECK(u.seen("Set up the owner tools"));
     CHECK(u.seen("Your signing key"));
     CHECK(u.seen("No file chosen yet."));
-    CHECK(u.has("ow.save!off"));
     // greyed out until a key is chosen
+    CHECK(u.has("ow.save!off"));
     CHECK(!u.has("ow.save"));
     u.click("ow.find");
     u.idle();
@@ -333,8 +333,8 @@ TEST(ui_owner_setup_wizard_find_pick_save) {
     CHECK(u.has("ow.tab#0"));
     CHECK(u.seen("Signing key matches"));
     CHECK(u.seen("GitHub token saved"));
-    CHECK(!u.seen(kSeed));
     // neither secret is ever drawn
+    CHECK(!u.seen(kSeed));
     CHECK(!u.seen(u.r.g.token));
     CHECK(u.logs().find(kSeed) == std::string::npos);
 }
@@ -358,9 +358,9 @@ TEST(ui_owner_setup_browse_wrong_things_and_zip_help) {
     u.click("ow.zip#0");
     u.idle();
     CHECK(!u.r.openedPaths.empty());
+    // closed the chooser without a file
     u.click("ow.browse");
     u.idle();
-    // closed the chooser without a file
     CHECK(!u.seen("Chosen:"));
     u.picks["Pick vanguard_private_key.txt"] = notes;
     u.click("ow.browse");
@@ -388,11 +388,11 @@ TEST(ui_owner_setup_browse_wrong_things_and_zip_help) {
     u.idle();
     CHECK(u.seen("should look like"));
     CHECK(!fileExists(pathJoin(u.r.home(), "vanguard_owner.json")));
+    // no token yet: still saved
     u.type("ow.repo", u.r.g.repo);
     u.click("ow.save");
     u.idle();
     u.idle();
-    // no token yet: still saved
     CHECK(u.st()["owner"]["loaded"].asBool());
     CHECK(u.seen("No GitHub token"));
 }
@@ -427,11 +427,11 @@ TEST(ui_owner_keys_tab_makes_signed_keys) {
     CHECK_EQ(std::count(all.begin(), all.end(), '\n'), 3L);
     // "Recently made" lists them from issued_keys.txt
     CHECK(u.has("ow.issuedlist#0"));
+    // too many: clamped to 100, not an error
     u.type("ow.count", "500");
     u.blur();
     u.click("ow.makekeys");
     u.idle();
-    // too many: clamped to 100, not an error
     u.idle();
     CHECK_EQ(u.r.call("owner.issued", jobj({{"max", 500}}))["lines"].size(), 103u);
     // the key really works for somebody else
@@ -544,10 +544,10 @@ TEST(ui_owner_publish_tab_dry_run_publish_and_customer_update) {
     u.idle();
     std::string built = u.r.td.file("build/Vanguard.exe");
     makeDirs(u.r.td.file("build"));
-    writeFile(built, orig::fakeExe("12.2.0", 150000, 'q'));
+    writeFile(built, orig::fakeExe("12.4.0", 150000, 'q'));
+    // empty path = this very copy (12.2.0): fine to look at
     u.click("ow.dry");
     u.idle();
-    // empty path = this very copy (12.0.0): fine to look at
     u.idle();
     u.type("ow.exe", u.r.td.file("nothing.exe"));
     u.click("ow.dry");
@@ -557,12 +557,12 @@ TEST(ui_owner_publish_tab_dry_run_publish_and_customer_update) {
     u.picks["Pick the Vanguard.exe to publish"] = built;
     u.click("ow.exebrowse");
     u.idle();
+    // looking never uploads
     u.click("ow.dry");
     u.idle();
     u.idle();
-    CHECK(u.seen("12.2.0"));
-    CHECK(u.seen("v12.2.0"));
-    // looking never uploads
+    CHECK(u.seen("12.4.0"));
+    CHECK(u.seen("v12.4.0"));
     CHECK_EQ(u.r.g.releases.size(), 0u);
     u.type("ow.notes", "Fixes and shiny things");
     u.click("ow.publishgo");
@@ -578,16 +578,16 @@ TEST(ui_owner_publish_tab_dry_run_publish_and_customer_update) {
     u.secs(0.5);
     u.idle();
     CHECK_EQ(u.r.g.releases.size(), 1u);
-    CHECK(u.seen("Published v12.2.0"));
+    CHECK(u.seen("Published v12.4.0"));
     CHECK(u.has("ow.openrel"));
     CHECK_EQ(u.r.g.releases[0].assets.count("Vanguard.exe"), 1u);
     CHECK_EQ(u.r.g.releases[0].assets.count("Vanguard.exe.sig"), 1u);
     u.click("ow.openrel");
     u.idle();
     CHECK(!u.r.openedUrls.empty());
-    CHECK(u.r.openedUrls.back().find("v12.2.0") != std::string::npos);
+    CHECK(u.r.openedUrls.back().find("v12.4.0") != std::string::npos);
     u.click("ow.copyrel");
-    CHECK(clip().find("v12.2.0") != std::string::npos);
+    CHECK(clip().find("v12.4.0") != std::string::npos);
     // publishing the same version again is refused with a reason, and the panel is free afterwards
     u.click("ow.publishgo");
     u.idle();
@@ -602,13 +602,13 @@ TEST(ui_owner_publish_tab_dry_run_publish_and_customer_update) {
     cu.call("app.updateCheck");
     cu.c->settle();
     CHECK(cu.st()["update"]["available"].asBool());
-    CHECK_EQ(cu.st()["update"]["version"].asStr(), "12.2.0");
+    CHECK_EQ(cu.st()["update"]["version"].asStr(), "12.4.0");
     cu.call("app.updateInstall");
     cu.c->settle();
-    CHECK_EQ(cu.st()["update"]["installed"].asStr(), "12.2.0");
+    CHECK_EQ(cu.st()["update"]["installed"].asStr(), "12.4.0");
     std::string now;
     readFile(cu.exe, now);
-    CHECK(now.find(orig::mark("12.2.0")) != std::string::npos);
+    CHECK(now.find(orig::mark("12.4.0")) != std::string::npos);
 }
 
 TEST(ui_owner_publish_failure_is_explained_and_recoverable) {
@@ -620,7 +620,7 @@ TEST(ui_owner_publish_failure_is_explained_and_recoverable) {
     u.idle();
     std::string built = u.r.td.file("build/Vanguard.exe");
     makeDirs(u.r.td.file("build"));
-    writeFile(built, orig::fakeExe("12.2.0", 150000, 'q'));
+    writeFile(built, orig::fakeExe("12.4.0", 150000, 'q'));
     u.type("ow.exe", built);
     u.r.g.failUploads.insert("Vanguard.exe.sig");
     u.click("ow.publishgo");
@@ -657,11 +657,11 @@ TEST(ui_owner_setup_tab_copy_check_change_remove) {
     u.idle();
     u.idle();
     CHECK(u.seen("GitHub accepted the token"));
+    // only the token changes
     u.type("ow.token", "ghp_WRONGTOKEN123");
     u.click("ow.save");
     u.idle();
     u.idle();
-    // only the token changes
     u.secs(0.3);
     CHECK(u.st()["owner"]["loaded"].asBool());
     CHECK(u.st()["owner"]["key_ok"].asBool());
@@ -684,4 +684,73 @@ TEST(ui_owner_setup_tab_copy_check_change_remove) {
     CHECK(!u.st()["owner"]["loaded"].asBool());
     CHECK(u.seen("Set up the owner tools"));
     CHECK(!fileExists(pathJoin(u.r.home(), "vanguard_owner.json")));
+}
+
+TEST(ui_info_page_says_who_made_it) {
+    Ui u(false);
+    u.go(Page::Info);
+    u.idle();
+    CHECK(u.seen("Version " + u.st()["version"].asStr()));
+    CHECK(u.seen("bemweee"));
+    CHECK(u.seen("{github.com/bemwee}"));
+    CHECK(u.seen("New in version 12.2"));
+    CHECK(u.seen("What it doesn't have"));
+    u.click("in.creator");
+    CHECK_EQ(u.r.openedUrls.back(), "https://github.com/bemwee");
+    u.click("in.privacy");
+    CHECK(u.r.openedUrls.back().find("PRIVACY.md") != std::string::npos);
+    CHECK(u.dups.empty());
+}
+
+TEST(ui_account_question_login_and_sign_out) {
+    Ui u(false);
+    CHECK(!u.dialogOpen());
+    // like the real program: asks at the start
+    u.app.reset();
+    u.r.opt.askSignIn = true;
+    u.r.opt.signIn.discord = "111";
+    u.r.opt.signIn.google = "";
+    u.r.opt.signIn.port = 0;
+    u.r.boot();
+    u.app.reset(new App(*u.r.c));
+    u.app->Init();
+    u.settle();
+    CHECK(u.dialogOpen());
+    CHECK(u.seen("Welcome to Vanguard"));
+    CHECK(u.seen("Continue with Discord"));
+    CHECK(u.seen("Continue with Google"));
+    // Google isn't set up in this copy
+    u.click("acc.in.google");
+    CHECK_EQ(u.r.openedUrls.size(), (size_t)0);
+    u.click("acc.in.discord");
+    u.idle();
+    CHECK_EQ(u.r.openedUrls.size(), (size_t)1);
+    CHECK(u.seen("Finish the login in your browser"));
+    u.click("acc.stop");
+    u.idle();
+    CHECK(u.seen("Continue with Discord"));
+    u.click("acc.ask");
+    u.idle();
+    CHECK(!u.st()["cfg"]["options"]["ask_signin"].asBool());
+    u.dialogOk();
+    CHECK(!u.dialogOpen());
+    CHECK(u.seen("Sign in"));
+    // signed in: the name is at the top right on every page
+    u.app.reset();
+    writeFile(pathJoin(u.r.home(), "account.json"),
+              jobj({{"discord", jobj({{"id", "5"}, {"name", "Bem W"}, {"handle", "bem"}})}}).dump());
+    u.r.boot();
+    u.app.reset(new App(*u.r.c));
+    u.app->Init();
+    u.settle();
+    CHECK(!u.dialogOpen());
+    CHECK(u.seen("Bem W"));
+    u.click("acc.chip");
+    CHECK(u.seen("Your account"));
+    CHECK(u.seen("Discord  -  @bem"));
+    u.click("acc.out.discord");
+    u.idle();
+    CHECK(u.seen("Continue with Discord"));
+    u.dialogOk();
+    CHECK(!u.st()["account"]["discord"].isObj());
 }

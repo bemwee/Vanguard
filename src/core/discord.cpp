@@ -117,6 +117,9 @@ ApiResult Api::send(const std::string& method, const std::string& path, const Ap
     if (o.json) {
         req.body = o.json->dump();
         req.headers.push_back({"Content-Type", "application/json"});
+    } else if (!o.raw.empty()) {
+        req.body = o.raw;
+        req.headers.push_back({"Content-Type", o.rawType});
     } else if (!o.form.empty()) {
         req.body = formEncode(o.form);
         req.headers.push_back({"Content-Type", "application/x-www-form-urlencoded"});
@@ -256,5 +259,4 @@ Json Api::userMe(const std::string& at) {
     return call("GET", "/users/@me", o);
 }
 
-// namespace vg
 }  // namespace vg

@@ -42,8 +42,8 @@ public:
     // the next request whose "METHOD /path" contains this answers failOnceStatus (once)
     std::string failOnce;
     int failOnceStatus = 500;
-    std::string failAlways;
     // every request containing this answers failAlwaysStatus
+    std::string failAlways;
     int failAlwaysStatus = 500;
     // the next N contents PUTs answer 409 (somebody else saved first)
     int conflictOnNextPut = 0;
@@ -397,5 +397,4 @@ private:
     }
 };
 
-// namespace fake
 }  // namespace fake

@@ -168,5 +168,4 @@ void LicenseState::deactivate() {
     lastNote.clear();
 }
 
-// namespace vg
 }  // namespace vg

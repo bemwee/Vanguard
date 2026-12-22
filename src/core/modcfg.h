@@ -44,8 +44,5 @@ std::string shortText(const std::string& t, size_t n = 1000);
 // formula-safe + quoted
 std::string csvCell(const std::string& v);
 
-// namespace mod
 }  // namespace mod
-
-// namespace vg
 }  // namespace vg

@@ -33,10 +33,10 @@ bool validRepo(const std::string& r) {
 
 bool keyFromText(const std::string& text, std::string& hex) {
     std::string t = trim(text);
+    // a BOM from Notepad
     if (!t.empty() && t[0] == '\xEF') {
         if (t.compare(0, 3, "\xEF\xBB\xBF") == 0)
             t = trim(t.substr(3));
-        // a BOM from Notepad
     }
     if (license::isHex64(t)) {
         hex = t;
@@ -175,8 +175,8 @@ static void walk(const fs::path& dir, int depth, const std::function<void(const 
 }
 
 std::vector<std::string> findKeyFiles(const std::vector<std::string>& roots, int depth) {
-    std::vector<std::string> out;
     // never wander through a whole disk
+    std::vector<std::string> out;
     size_t budget = 20000;
     for (const auto& r : roots) {
         walk(
@@ -391,11 +391,12 @@ void Kit::putFile(const std::string& name, const Json& doc, const std::string& m
         try {
             gh("PUT", "/contents/" + name, &body);
             return;
-        } catch (const GhError& e) {
+        }
+        // someone changed it in between: look again
+        catch (const GhError& e) {
             if ((e.status == 409 || e.status == 422) && attempt == 0)
                 continue;
             throw;
-            // someone changed it in between: look again
         }
     }
 }
@@ -641,7 +642,7 @@ Published Kit::publish(const std::string& exePath, const std::string& notes) {
             if (e.status == 422)
                 throw UserError(
                     "A release tagged " + info.tag +
-                    " already exists. The app only installs NEWER versions, so make a build with a higher version number (ask Claude to bump the version) and publish that one.");
+                    " already exists. The app only installs NEWER versions, so build one with a higher version number and publish that.");
             throw;
         }
         try {
@@ -681,8 +682,5 @@ Published Kit::publish(const std::string& exePath, const std::string& notes) {
     }
 }
 
-// namespace owner
 }  // namespace owner
-
-// namespace vg
 }  // namespace vg

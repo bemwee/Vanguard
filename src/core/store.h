@@ -37,6 +37,8 @@ public:
     // Per-server settings (JSON values); gid "0" = global
     Json getGs(const std::string& gid, const std::string& key, const Json& dflt = Json()) const;
     void setGs(const std::string& gid, const std::string& key, const Json& value);
+    // replaces channel and role ids wherever this server's settings mention them
+    void swapIds(const std::string& gid, const std::map<std::string, std::string>& ids);
     // Cases
     Json addCase(const std::string& gid, const CaseInput& in);
     // newest first
@@ -65,6 +67,11 @@ public:
     Json getMessage(const std::string& id) const;
     // oldest first (the newest `limit`)
     std::vector<Json> messages(const std::string& gid, const MessageQuery& q = MessageQuery()) const;
+    // a rebuilt channel has a new id: its messages move along
+    void moveMessages(const std::string& fromChannel, const std::string& toChannel);
+    // one of them was posted again: same text and date, new id
+    void repostMessage(const std::string& id, const std::string& newId, const std::string& channelId,
+                       const Json& media);
     size_t messageCount(const std::string& gid = "") const;
     size_t deleteOldMessages(int days);
     size_t deleteMessagesOf(const std::string& gid);
@@ -103,5 +110,4 @@ private:
     size_t patchLines_ = 0;
 };
 
-// namespace vg
 }  // namespace vg

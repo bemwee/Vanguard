@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdlib>
 #include "bot.h"
+#include "staff.h"
 
 namespace vg {
 namespace interactions {
@@ -138,7 +139,17 @@ const std::vector<CommandDef>& commands() {
                                            jobj({{"name", "add"}, {"value", "add"}})})}})),
                opt(T_USER, "member", "Who to add", false)}),
          nullptr},
-        {"help", "List Vanguard commands", Json::array(), nullptr},
+        {"live", "Tell the server that the stream is on",
+         jarr({opt(T_STRING, "title", "Stream title (empty = the saved one)", false,
+                   jobj({{"max_length", 200}})),
+               opt(T_STRING, "game", "Game or topic (empty = the saved one)", false,
+                   jobj({{"max_length", 200}}))}),
+         "manage_guild"},
+        {"offline", "The stream is over: update the live post", Json::array(), "manage_guild"},
+        {"links", "Show the streamer's links", Json::array(), nullptr},
+        {"rebuild", "Put back channels and roles that were deleted (after a grief)", Json::array(),
+         "manage_guild"},
+        {"help", "Show the commands you can use", Json::array(), nullptr},
     };
     return c;
 }
@@ -243,7 +254,7 @@ static std::string oops(const std::exception& e) {
 /// first, because Discord gives up after 3 seconds
 static bool isQuick(const std::string& n) {
     for (const char* q :
-         {"help", "case", "stats", "automod", "tag", "snipe", "modstats", "reason", "serverinfo"})
+         {"help", "case", "stats", "automod", "tag", "snipe", "modstats", "reason", "serverinfo", "links"})
         if (n == q)
             return true;
     return false;
@@ -288,8 +299,8 @@ static Json infoEmbed(Engine& e, const std::string& gid, const std::string& uid)
                                    {"inline", true}})})}})})}});
 }
 
-// short, grouped, and only what this person may use: a message holds 2000 characters
-static std::string helpText(Engine& e, const Json& it) {
+/// every command this person may use, with what it does
+static Json helpCard(Engine& e, const Json& it) {
     static const std::pair<const char*, std::vector<const char*>> groups[] = {
         {"Members",
          {"warn", "warnings", "clearwarns", "note", "notes", "timeout", "untimeout", "kick", "ban", "tempban",
@@ -297,19 +308,27 @@ static std::string helpText(Engine& e, const Json& it) {
         {"Cases", {"case", "reason", "modstats"}},
         {"Voice", {"vmute", "vunmute", "vdeafen", "vundeafen", "vkick", "vmove"}},
         {"Channels", {"purge", "lock", "unlock", "slowmode", "snipe", "say"}},
-        {"Emergency", {"lockdown", "unlockdown", "raidmode", "massban", "cleanjoins", "automod"}},
-        {"Everyone", {"report", "suggest", "tag", "ticket", "serverinfo", "stats", "help"}}};
-    std::string t = "**Vanguard commands you can use**\n";
+        {"Emergency", {"lockdown", "unlockdown", "raidmode", "massban", "cleanjoins", "automod", "rebuild"}},
+        {"Streaming", {"live", "offline"}},
+        {"Everyone", {"report", "suggest", "tag", "links", "ticket", "serverinfo", "stats", "help"}}};
+    std::string t;
     for (const auto& g : groups) {
         std::string l;
         for (const char* n : g.second)
             for (const auto& d : commands())
-                if (std::string(d.name) == n && allowed(e, it, d.perm ? d.perm : ""))
-                    l += std::string(l.empty() ? "" : " ") + "`/" + n + "`";
+                if (std::string(d.name) == n && staff::mayUse(e, it, n, d.perm ? d.perm : ""))
+                    l += "`/" + std::string(n) + "` " + d.description + "\n";
         if (!l.empty())
-            t += "\n**" + std::string(g.first) + "**\n" + l + "\n";
+            t += "**" + std::string(g.first) + "**\n" + l + "\n";
     }
-    return t + "\nRight-click a message or a person \xE2\x86\x92 Apps for *Report message* and *User info*.";
+    t += "Right-click a message or a person \xE2\x86\x92 Apps for *Report message* and *User info*.";
+    Json card =
+        jobj({{"title", "Commands you can use"}, {"color", 0x8C3CFF}, {"description", clip(t, 4096)}});
+    std::string gid = it["guild_id"].text();
+    int level = staff::level(e, gid, it["member"]);
+    if (e.modules.on(gid, "staff") && level != staff::NOBODY)
+        card["footer"] = jobj({{"text", std::string("Your staff level: ") + staff::nameOf(level)}});
+    return jobj({{"embeds", jarr({card})}});
 }
 
 Json statsEmbed(Engine& e, const std::string& gid) {
@@ -369,7 +388,7 @@ static void runCommand(Ctx& c) {
         reply(c, "\xE2\x9D\x8C Use this in a server.");
         return;
     }
-    if (!allowed(e, it, def->perm ? def->perm : "")) {
+    if (!staff::mayUse(e, it, name, def->perm ? def->perm : "")) {
         reply(c, "\xE2\x9B\x94 You don't have permission to use this command.");
         return;
     }
@@ -525,7 +544,7 @@ static void runCommand(Ctx& c) {
             reply(c, std::string("\xF0\x9F\xA4\x96 Auto Moderation is now **") +
                          (s["enabled"].asBool() ? "ON \xF0\x9F\x9F\xA2" : "OFF \xE2\x9A\xAB") + "**");
         } else if (name == "help")
-            reply(c, helpText(e, it));
+            reply(c, "", helpCard(e, it));
         else if (name == "reason") {
             long long no = N("number");
             if (!e.store.getCase(gid, no).isObj())
@@ -601,14 +620,25 @@ static void runCommand(Ctx& c) {
         // the one answer everybody should see
         else if (name == "tag")
             reply(c, e.modules.tag(gid, S("name")), jobj({{"flags", 0}}));
-        else if (name == "ticket") {
+        else if (name == "rebuild")
+            done(e.guard.rebuild(gid, Json(), by));
+        else if (name == "live")
+            done(e.modules.goLive(gid, S("title"), S("game"), by));
+        else if (name == "offline")
+            done(e.modules.endLive(gid, by));
+        else if (name == "links") {
+            Json post = e.modules.streamLinks(gid);
+            post["flags"] = 0;
+            reply(c, "", post);
+        } else if (name == "ticket") {
             if (S("action") == "add") {
                 if (S("member").empty())
                     throw UserError("Pick who to add.");
                 reply(c, std::string(OK) +
                              e.modules.ticketAdd(gid, it["channel_id"].text(), S("member"), it["member"]));
-                // the channel - and with it this answer - is gone now
-            } else
+            }
+            // the channel - and with it this answer - is gone now
+            else
                 e.modules.closeTicket(gid, it["channel_id"].text(), by, it["member"]);
         } else
             reply(c, "\xE2\x9D\x8C Not available.");
@@ -778,7 +808,7 @@ static void runComponent(Ctx& c) {
         reply(c, "\xE2\x9D\x8C That button is not available any more.");
         return;
     }
-    if (!allowed(e, it, b->perm)) {
+    if (!staff::mayUse(e, it, id, b->perm)) {
         reply(c, "\xE2\x9B\x94 You don't have permission to use this button.");
         return;
     }
@@ -821,7 +851,7 @@ static void runModal(Ctx& c) {
         reply(c, "\xE2\x9D\x8C That form is not available any more.");
         return;
     }
-    if (!allowed(e, it, b->perm)) {
+    if (!staff::mayUse(e, it, action, b->perm)) {
         reply(c, "\xE2\x9B\x94 You don't have permission to use this.");
         return;
     }
@@ -908,16 +938,16 @@ static void runModule(Ctx& c, const std::string& customId) {
     defer(c);
     try {
         e.ensureGuild(gid);
+        // a closed ticket has no channel left to answer in
         if (!customId.empty()) {
             std::string r = e.modules.button(it, customId);
             if (customId != "vg:ticket:close")
                 reply(c, std::string(OK) + r);
             return;
-            // a closed ticket has no channel left to answer in
         }
         std::string target = it["data"]["target_id"].text();
         if (it["data"]["type"].asInt() == 2) {
-            if (!allowed(e, it, "moderate_members")) {
+            if (!staff::mayUse(e, it, "userinfo", "moderate_members")) {
                 reply(c, "\xE2\x9B\x94 You don't have permission to use this command.");
                 return;
             }
@@ -938,6 +968,18 @@ static void runModule(Ctx& c, const std::string& customId) {
     }
 }
 
+/// the button under a !help: only the person who asked gets the list, then the button goes away
+static void runHelp(Ctx& c, const std::string& askedBy) {
+    if (c.it["guild_id"].isNull() || !c.it["member"].isObj())
+        return;
+    if (c.it["member"]["user"]["id"].text() != askedBy) {
+        reply(c, "This one belongs to somebody else. Use `/help` for your own list.");
+        return;
+    }
+    reply(c, "", helpCard(c.e, c.it));
+    c.e.modules.dropMessage(c.it["channel_id"].text(), c.it["message"]["id"].text());
+}
+
 void handle(Engine& e, const Json& it) {
     Ctx c{e, it, false};
     try {
@@ -947,6 +989,8 @@ void handle(Engine& e, const Json& it) {
             runModule(c, "");
         else if (type == 2)
             runCommand(c);
+        else if (type == 3 && startsWith(cid, "vg:help:"))
+            runHelp(c, cid.substr(8));
         else if (type == 3 && startsWith(cid, "vg:"))
             runModule(c, cid);
         else if (type == 3 && startsWith(cid, "sh_panel:"))
@@ -959,8 +1003,5 @@ void handle(Engine& e, const Json& it) {
     }
 }
 
-// namespace interactions
 }  // namespace interactions
-
-// namespace vg
 }  // namespace vg

@@ -92,8 +92,6 @@ inline int runAll(int argc, char** argv) {
     std::printf("\n%d tests, %d failed checks\n", ran, failures());
     return failures() ? 1 : 0;
 }
-
-// namespace tt
 }  // namespace tt
 
 #define TEST(name)                                 \

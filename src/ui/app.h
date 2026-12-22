@@ -34,6 +34,8 @@ enum class Page {
     Replies,
     Schedule,
     Names,
+    Streamer,
+    Staff,
     Bulk,
     Insights,
     Chat,
@@ -46,6 +48,7 @@ enum class Page {
     Presence,
     Modules,
     Customize,
+    Info,
     Settings,
     License,
     News,
@@ -73,10 +76,8 @@ struct Fetch {
 
     bool loaded() const { return b->loaded; }
 
-    bool Ready(const std::string& key) const {
-        return b->loaded && b->doneKey == key;
-        // data for exactly this key has arrived
-    }
+    // data for exactly this key has arrived
+    bool Ready(const std::string& key) const { return b->loaded && b->doneKey == key; }
 
     const Json& data() const { return b->data; }
 
@@ -134,10 +135,8 @@ public:
 
     void SetGid(const std::string& g);
 
-    const std::vector<std::pair<std::string, std::string>>& BotGuilds() const {
-        return botGuilds_;
-        // (id, name)
-    }
+    // (id, name)
+    const std::vector<std::pair<std::string, std::string>>& BotGuilds() const { return botGuilds_; }
 
     void RefreshGuilds();
 
@@ -148,9 +147,8 @@ public:
     /// filter like "*.json;*.csv".
     std::string PickFile(const char* title, const char* filter, bool save = false,
                          const char* suggested = "");
-    // the "Server" row at the top of the bot pages. true when no
+    // the "Server" row at the top of the bot pages. true when no server is usable yet (the page should stop)
     bool ServerBar(const char* idPrefix, bool withBotButton = true);
-    // server is usable yet (the page should stop)
     // Source / Target pickers at the top of the restore pages
     void RestoreBar();
     // start/stop the moderation bot
@@ -170,7 +168,9 @@ private:
     std::vector<std::unique_ptr<PageBase>> pages_;
     float pageT_ = 1.f, contentW_ = 800.f;
     bool quit_ = false;
-    std::string appliedTheme_;
+    std::string appliedTheme_, appliedShape_;
+    // "connect your account?" was shown since the program started
+    bool asked_ = false;
     bool motion_ = true;
     // sidebar groups the person folded away ("restore", "server", ...)
     std::set<std::string> folded_;
@@ -182,5 +182,4 @@ private:
     long long srcRev_ = -1;
 };
 
-// namespace vg
 }  // namespace vg

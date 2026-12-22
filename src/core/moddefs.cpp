@@ -5,6 +5,7 @@
 #include "modcfg.h"
 #include "modules.h"
 #include "perms.h"
+#include "streamer.h"
 #include "util.h"
 
 namespace vg {
@@ -42,14 +43,22 @@ static std::vector<ModDef> build() {
     d.push_back(
         {"antinuke",
          "Anti-Nuke",
-         "Stops a rogue or hacked moderator: too many bans, kicks or deletions in a short time and their power is gone.",
+         "Stops a rogue or hacked admin: too many deletions, bans or kicks and their roles are gone. Then it puts back what they deleted.",
          {sw("enabled", "Anti-nuke on", false,
              "The bot needs 'View Audit Log' and a role above your moderators."),
           num("seconds", "Count over (seconds)", 60, 10, 3600), num("bans", "Bans allowed", 5, 1, 100),
-          num("kicks", "Kicks allowed", 5, 1, 100), num("channels", "Channel deletions allowed", 3, 1, 100),
-          num("roles", "Role deletions allowed", 3, 1, 100),
+          num("kicks", "Kicks allowed", 5, 1, 100), num("channels", "Channel deletions allowed", 2, 0, 100),
+          num("roles", "Role deletions allowed", 2, 0, 100),
           num("webhooks", "New webhooks allowed", 4, 1, 100),
+          num("made", "New channels or roles allowed", 10, 1, 100),
+          num("edits", "Channel or role changes allowed", 15, 1, 100),
           txt("action", "pick:strip roles|kick|ban|alert only", "When someone goes over", "strip roles"),
+          sw("rebuild", "Put back what they deleted", true,
+             "Categories, channels, roles and who had them. The bot needs 'Manage Channels' and 'Manage Roles'."),
+          num("messages", "Messages to bring back per channel", 100, 0, 1000,
+              "Posted again with the name and picture of whoever wrote them (needs 'Manage Webhooks'). 0 = none."),
+          sw("files", "Bring pictures and files back too", true,
+             "As long as Discord still has them, up to 10 MB."),
           txt("channel", "channel", "Alert channel"),
           txt("trusted", "text", "Never act on these people", "",
               "user IDs, comma separated (the owner is always safe)")},
@@ -177,6 +186,42 @@ static std::vector<ModDef> build() {
                  "person",
                  "channel",
                  100});
+    d.push_back(
+        {"streamer",
+         "Streamer Mode",
+         "Tells your server when you go live, with a picture and a Watch button, and keeps all your links in one card.",
+         {sw("enabled", "Streamer Mode on", false),
+          txt("url", "url", "Your stream", "", "twitch.tv/yourname, or YouTube, Kick, TikTok ..."),
+          txt("channel", "channel", "Post it in"),
+          txt("name", "text", "Your name", "", "as viewers know you"),
+          txt("title", "text", "Stream title", "", "What's on today?"),
+          txt("game", "text", "Game or topic", "", "may stay empty"),
+          txt("text", "area", "Message", "I just went live. Come and hang out!"),
+          txt("ping", "role", "Ping this role"),
+          sw("everyone", "Ping @everyone instead", false, "The bot needs permission to mention everyone."),
+          txt("colour", "pick:automatic|purple|red|green|blue|orange|pink", "Colour", "automatic"),
+          txt("image", "url", "Picture link", "", "empty = the live picture from Twitch or YouTube"),
+          txt("button", "text", "Button text", "Watch now")},
+         {txt("name", "text", "Name", "", "YouTube, Discord, Merch ..."),
+          txt("url", "url", "Link", "", "https://...")},
+         "link",
+         "url|channel",
+         25});
+    d.push_back(
+        {"staff",
+         "Staff Levels",
+         "Give your staff roles a level. Helpers get the harmless commands, higher levels get kick, ban and the rest.",
+         {sw("enabled", "Staff levels on", false,
+             "The bot then only takes staff commands from these roles, the owner and Discord administrators."),
+          sw("help", "Answer !help", true,
+             "Staff who type !help get a button that shows their own commands, only to them.")},
+         {txt("role", "role", "Staff role"),
+          txt("level", "pick:helper|moderator|senior moderator|admin", "Level", "helper"),
+          txt("also", "text", "Also allow", "", "e.g. timeout, purge"),
+          txt("never", "text", "Never allow", "", "e.g. say, nick")},
+         "staff role",
+         "items",
+         15});
     return d;
 }
 
@@ -206,6 +251,11 @@ static Json cleanField(const ModField& f, const Json& v) {
             if (v.isStr() && v.asStr() == o)
                 return v;
         return f.def;
+    }
+    if (f.type == "url") {
+        // something that isn't a link is kept as typed, so the window can say what is wrong with it
+        std::string t = v.isStr() ? clip(trim(v.asStr()), 500) : "", u = streamer::cleanUrl(t);
+        return u.empty() ? t : u;
     }
     if (f.type == "duration") {
         std::string t = v.isStr() ? trim(v.asStr()) : "";
@@ -247,14 +297,15 @@ std::string missing(const std::string& id, const Json& cfg) {
         return "";
     if (m->needs == "items" && cfg["items"].size() == 0)
         return m->name + ": add at least one " + m->itemName + " first.";
-    if (!m->needs.empty() && m->needs != "items" && cfg[m->needs].asStr().empty())
-        for (const auto& f : m->fields)
-            if (f.key == m->needs)
-                return m->name + ": fill in \xE2\x80\x9C" + f.label + "\xE2\x80\x9D first.";
+    if (m->needs != "items")
+        for (const std::string& need : split(m->needs, '|'))
+            for (const auto& f : m->fields)
+                if (f.key == need && cfg[need].asStr().empty())
+                    return m->name + ": fill in \xE2\x80\x9C" + f.label + "\xE2\x80\x9D first.";
     for (size_t i = 0; i < cfg["items"].size(); i++)
         for (const auto& f : m->item) {
-            // these two may stay empty
-            if (f.key == "label" || f.key == "note")
+            // these may stay empty
+            if (f.key == "label" || f.key == "note" || f.key == "also" || f.key == "never")
                 continue;
             if (trim(cfg["items"].at(i)[f.key].asStr()).empty())
                 return m->name + ": entry " + std::to_string(i + 1) + " still needs \xE2\x80\x9C" + f.label +
@@ -277,15 +328,12 @@ std::string snowflakeAt(double sec) {
 }
 
 std::string dehoist(const std::string& n) {
-    size_t i = 0;
     // only what sorts before digits and letters: clan tags like [ABC] and names like _bob stay
+    size_t i = 0;
     while (i < n.size() && (unsigned char)n[i] < '0')
         i++;
     return trim(n.substr(i));
 }
 
-// namespace modules
 }  // namespace modules
-
-// namespace vg
 }  // namespace vg

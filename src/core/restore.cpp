@@ -543,9 +543,8 @@ PullReport pullMembers(Api& api, TokenStore& store, const std::string& clientId,
                     added = res == "added";
                     break;
                 } catch (const ApiError& e) {
-                    // the member's token went stale: refresh once (a plain 401 means
+                    // the member's token went stale: refresh once (a plain 401 means the BOT token is wrong)
                     if (e.code == 50025) {
-                        // the BOT token is wrong)
                         if (tries > 2) {
                             record(uid, name, "login_expired", "must verify again");
                             store.markInvalid(uid);
@@ -650,5 +649,4 @@ std::pair<std::string, int> exportUnverifiedCsv(const std::string& base, const J
     return {file, n};
 }
 
-// namespace vg
 }  // namespace vg

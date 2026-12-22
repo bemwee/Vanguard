@@ -13,8 +13,8 @@ TEST(engine_ensure_token_and_guild) {
     e.ensureToken();
     CHECK_EQ(e.cache.me()["username"].asStr(), "RestoreBot");
     CHECK_EQ(r.d.count("GET /users/@me"), 1);
-    e.ensureToken();
     // cached
+    e.ensureToken();
     CHECK_EQ(r.d.count("GET /users/@me"), 1);
     CHECK(!e.cache.hasGuild("1"));
     e.ensureGuild("1");
@@ -30,12 +30,12 @@ TEST(engine_ensure_token_and_guild) {
                 n++;
         return n;
     };
+    // fresh enough: no second fetch
     int calls = exact("GET /guilds/1");
     e.ensureGuild("1");
-    // fresh enough: no second fetch
     CHECK_EQ(exact("GET /guilds/1"), calls);
-    e.ensureGuild("1", true);
     // refresh forces it
+    e.ensureGuild("1", true);
     CHECK_EQ(exact("GET /guilds/1"), calls + 1);
     char k = ' ';
     std::string m = errOf([&] { e.ensureGuild("999"); }, &k);
@@ -144,14 +144,15 @@ TEST(mod_timeout_untimeout_and_limits) {
     CHECK_EQ(r.E().store.getCase("1", 1)["action"].asStr(), "timeout");
     CHECK(r.E().store.getCase("1", 1)["expires"].isStr());
     CHECK(r.E().cache.member("1", "21")["communication_disabled_until"].isStr());
+    // clamped to 28 days
     a.seconds = 99999999;
     M.timeout(a);
-    // clamped to 28 days
     CHECK(parseIso(r.member("21")["communication_disabled_until"].asStr()) < nowSec() + 28 * 86400 + 100);
-    a.seconds = 0;
-    M.timeout(a);
     // at least a second
-    CHECK(parseIso(r.member("21")["communication_disabled_until"].asStr()) > nowSec());
+    a.seconds = 0;
+    double before = nowSec();
+    M.timeout(a);
+    CHECK(parseIso(r.member("21")["communication_disabled_until"].asStr()) > before);
     Json u = M.untimeout(r.act("21", "sorry"));
     CHECK(contains(u["text"].asStr(), "Removed the timeout"));
     CHECK(r.member("21")["communication_disabled_until"].isNull());
@@ -177,12 +178,12 @@ TEST(mod_hierarchy_and_actor_checks) {
     Json alice = r.member("21"), modguy = r.member("11");
     Act a = r.act("22", "x");
     a.seconds = 60;
+    // same rank
     a.actor = alice;
     CHECK(contains(errOf([&] { M.timeout(a); }, &k), "equal to or higher than yours"));
-    // same rank
     CHECK_EQ(k, 'U');
-    a.actor = modguy;
     // a mod outranks a member
+    a.actor = modguy;
     CHECK(errOf([&] { M.timeout(a); }).empty());
     Act boss = r.act("23");
     boss.seconds = 60;
@@ -236,9 +237,9 @@ TEST(mod_kick_ban_softban_unban) {
     CHECK(contains(ub["text"].asStr(), "Unbanned"));
     CHECK(!r.banned("22"));
     CHECK_EQ(r.E().store.getCase("1", 3)["action"].asStr(), "unban");
+    // not banned any more: Discord says no
     char kind;
     CHECK(!errOf([&] { M.unban(r.act("22")); }, &kind).empty());
-    // not banned any more: Discord says no
     CHECK_EQ(kind, 'A');
     CHECK(contains(errOf([&] { M.unban(r.act("abc")); }, &kind), "long number"));
     CHECK_EQ(kind, 'U');
@@ -276,8 +277,8 @@ TEST(mod_softban_and_tempban) {
     CHECK(ex > nowSec() + 50 && ex < nowSec() + 70);
     CHECK_EQ(tc["active"].asInt(), 1LL);
     CHECK(contains(r.d.auditLast["PUT /guilds/1/bans/22"].asStr(), "temporary"));
-    M.ban(r.act("22", "permanent"));
     // the temporary ban no longer counts
+    M.ban(r.act("22", "permanent"));
     CHECK_EQ(r.E().store.getCase("1", tb["case_no"].asInt())["active"].asInt(), 0LL);
 }
 
@@ -292,9 +293,9 @@ TEST(engine_tick_lifts_due_tempbans) {
     c.moderator = "x";
     c.expires = isoUtc(nowSec() - 30);
     Json c1 = e.store.addCase("1", c);
+    // already unbanned by someone else
     c.userId = "21";
     c.userName = "alice";
-    // already unbanned by someone else
     Json c2 = e.store.addCase("1", c);
     c.userId = "23";
     c.expires = isoUtc(nowSec() + 3600);
@@ -311,9 +312,9 @@ TEST(engine_tick_lifts_due_tempbans) {
         if (x["action"].asStr() == "unban" && x["moderator"].asStr() == "\xE2\x8F\xB1 Auto")
             sawUnbanCase = true;
     CHECK(sawUnbanCase);
+    // nothing left to do
     int unbans = r.d.count("DELETE /guilds/1/bans/22");
     e.tick();
-    // nothing left to do
     CHECK_EQ(r.d.count("DELETE /guilds/1/bans/22"), unbans);
 }
 
@@ -386,9 +387,9 @@ TEST(mod_purge_modes_and_ages) {
     CHECK_EQ(r.historySize("100"), (size_t)25);
     CHECK(contains(o["text"].asStr(), "Deleted 10"));
     CHECK_EQ(r.d.count("POST /channels/100/messages/bulk-delete"), 1);
+    // the newest 10 were the bots' 5 + 5 alice; bots already gone? (5 bots were newest)
     p.mode = "bots only";
     p.limit = 100;
-    // the newest 10 were the bots' 5 + 5 alice; bots already gone? (5 bots were newest)
     CHECK_EQ(M.purge(p)["deleted"].asInt(), 0LL);
     CHECK_EQ(r.historySize("100"), (size_t)25);
     p.mode = "from a user";
@@ -458,11 +459,11 @@ TEST(mod_purge_pages_and_errors) {
     CHECK(contains(errOf([&] { M.purge(p); }), "user ID"));
     p.mode = "containing text";
     CHECK(contains(errOf([&] { M.purge(p); }), "text to look for"));
+    // a lone message is deleted directly
     p.mode = "all";
     r.post("21", "one");
     Json single = M.purge(p);
     CHECK_EQ(single["deleted"].asInt(), 1LL);
-    // a lone message is deleted directly
     CHECK_EQ(r.d.count("DELETE /channels/100/messages/"), 1);
 }
 
@@ -511,8 +512,8 @@ TEST(mod_lock_unlock_slowmode) {
 }
 
 TEST(mod_lockdown_remembers_and_restores) {
-    Rig r(false, true);
     // #modlog explicitly allows sending
+    Rig r(false, true);
     r.d.guilds["1"].channels[1]["permission_overwrites"] =
         jarr({jobj({{"id", "1"}, {"type", 0}, {"allow", std::to_string(P::SEND_MESSAGES)}, {"deny", "0"}})});
     r.ready();
@@ -533,9 +534,9 @@ TEST(mod_lockdown_remembers_and_restores) {
     CHECK_EQ(u["count"].asInt(), 2LL);
     // #general was neutral before -> back to neutral
     CHECK_EQ(r.d.guilds["1"].channels[0]["permission_overwrites"].size(), (size_t)0);
+    // #modlog got its explicit allow back
     Json ow2 = r.d.guilds["1"].channels[1]["permission_overwrites"];
     CHECK_EQ(ow2.size(), (size_t)1);
-    // #modlog got its explicit allow back
     CHECK_EQ(permBits(ow2.at(0)["allow"]) & P::SEND_MESSAGES, (uint64_t)P::SEND_MESSAGES);
     // with no memory (e.g. after a restart) only channels that are locked get opened
     r.E().raid.lockPrev("1").clear();

@@ -275,9 +275,9 @@ static int caseOf(char32_t c) {
     return 0;
 }
 
+// skin tones are part of the emoji before them
 static bool isEmoji(char32_t c) {
     return (c >= 0x1F300 && c <= 0x1FAFF && !(c >= 0x1F3FB && c <= 0x1F3FF)) || (c >= 0x2600 && c <= 0x27BF);
-    // skin tones are part of the emoji before them
 }
 
 static bool isMark(char32_t c) {
@@ -333,12 +333,12 @@ static bool isScamHost(const std::string& host) {
     std::vector<std::string> p = split(host, '.');
     if (p.size() < 2)
         return false;
-    std::string label = p[p.size() - 2], n = deleet(label);
     // real words
+    std::string label = p[p.size() - 2], n = deleet(label);
     if (label == "discard" || label == "discords")
         return false;
-    std::string l2 = n;
     // dlscord
+    std::string l2 = n;
     for (char& c : l2)
         if (c == 'l')
             c = 'i';
@@ -919,12 +919,12 @@ Json Raid::start(const std::string& gid, long long minutes, const std::string& w
 
 Json Raid::end(const std::string& gid, const std::string& why, const std::string& by) {
     bool was, wasLocked;
+    // old joins don't count again
     {
         std::lock_guard<std::mutex> l(mu_);
         was = until_.erase(gid) > 0;
         wasLocked = locked_.erase(gid) > 0;
         joins_.erase(gid);
-        // old joins don't count again
     }
     if (was)
         saveState();
@@ -954,16 +954,15 @@ Json Raid::end(const std::string& gid, const std::string& why, const std::string
 void Raid::tick() {
     std::vector<std::string> due;
     double now = nowSec();
+    // a locked server is only unlocked once the bot can see its channels
     {
         std::lock_guard<std::mutex> l(mu_);
         for (auto& kv : until_)
             if (now >= kv.second && (!locked_.count(kv.first) || e_.cache.hasGuild(kv.first)))
                 due.push_back(kv.first);
-        // a locked server is only unlocked once the bot can see its channels
     }
     for (auto& g : due)
         end(g);
 }
 
-// namespace vg
 }  // namespace vg

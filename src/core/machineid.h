@@ -15,5 +15,4 @@ std::string machineId();
 // "VM-" + 12 hex digits
 bool validMachineId(const std::string& id);
 
-// namespace vg
 }  // namespace vg

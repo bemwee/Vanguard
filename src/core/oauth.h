@@ -78,6 +78,9 @@ public:
 
     int port() const { return port_; }
 
+    // the login of the person using Vanguard, not a member who verifies: other words on the web page
+    bool signIn = false;
+
     /// handles one request without sockets (used by the tests): returns the HTTP status and fills the html
     int handle(const std::string& target, std::string& html);
 
@@ -92,5 +95,4 @@ private:
     intptr_t sock_ = -1;
 };
 
-// namespace vg
 }  // namespace vg

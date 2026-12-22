@@ -98,5 +98,4 @@ struct LicRig {
     }
 };
 
-// namespace orig
 }  // namespace orig

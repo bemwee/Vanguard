@@ -498,8 +498,6 @@ struct P {
         return fail("unexpected character");
     }
 };
-
-// namespace
 }  // namespace
 
 Json Json::parse(const std::string& text, std::string* err) {
@@ -527,5 +525,4 @@ Json Json::parse(const std::string& text, std::string* err) {
     return out;
 }
 
-// namespace vg
 }  // namespace vg

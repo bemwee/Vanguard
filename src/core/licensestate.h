@@ -55,5 +55,4 @@ private:
     mutable std::mutex mu_;
 };
 
-// namespace vg
 }  // namespace vg

@@ -5,12 +5,12 @@
 #include "../src/core/util.h"
 #include "fake_discord.h"
 
+// Windows writes paths with a backslash
 inline std::string slashes(std::string p) {
     for (char& c : p)
         if (c == '\\')
             c = '/';
     return p;
-    // Windows writes paths with a backslash
 }
 
 struct TempDir {

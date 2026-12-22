@@ -2,6 +2,7 @@
 // numbers - all against the fake Discord.
 #include "../src/core/modules.h"
 #include "../src/core/perms.h"
+#include "../src/core/streamer.h"
 #include "botrig.h"
 using namespace vg;
 using namespace rig;
@@ -74,15 +75,15 @@ static void leave(Rig& r, const std::string& uid) {
 }
 
 TEST(modules_settings_are_always_valid) {
-    CHECK_EQ(modules::defs().size(), (size_t)15);
+    CHECK_EQ(modules::defs().size(), (size_t)17);
     std::set<std::string> ids;
     for (const auto& m : modules::defs()) {
         CHECK(ids.insert(m.id).second);
         CHECK(!m.name.empty() && !m.about.empty());
         CHECK_EQ(m.fields[0].key, "enabled");
+        // everything is off until somebody switches it on
         Json d = modules::normalize(m.id, Json());
         CHECK(!d["enabled"].asBool(true));
-        // everything is off until somebody switches it on
         CHECK_EQ(modules::missing(m.id, d), "");
         for (const auto& f : m.fields) {
             CHECK(d.has(f.key));
@@ -92,8 +93,8 @@ TEST(modules_settings_are_always_valid) {
         Json junk = Json::object();
         for (const auto& f : m.fields)
             junk[f.key] = jarr({1, "x"});
-        junk["items"] = "nonsense";
         // damaged settings fall back to the defaults
+        junk["items"] = "nonsense";
         CHECK_EQ(modules::normalize(m.id, junk).dump(), d.dump());
         CHECK_EQ(modules::normalize(m.id, d).dump(), d.dump());
         if (!m.needs.empty()) {
@@ -193,20 +194,20 @@ TEST(modules_antinuke_stops_a_rogue_moderator) {
         e.dispatch("GUILD_AUDIT_LOG_ENTRY_CREATE",
                    ev(jobj({{"id", "1"}, {"user_id", uid}, {"action_type", type}})));
     };
+    // the third is one too many
     audit("11", 12);
     audit("11", 12);
     CHECK_EQ(r.member("11")["roles"].size(), (size_t)1);
-    // the third is one too many
     audit("11", 12);
     CHECK_EQ(r.member("11")["roles"].size(), (size_t)0);
     CHECK(contains(cards(r, "101"), "Anti-nuke"));
     CHECK_EQ(r.dmsTo("10").size(), (size_t)1);
     CHECK_EQ(e.store.getCase("1", 1)["action"].asStr(), "strip");
+    // the owner, trusted people and the bot itself are safe
     for (int i = 0; i < 9; i++) {
         audit("10", 12);
         audit("23", 12);
         audit("900", 12);
-        // the owner, trusted people and the bot itself are safe
     }
     CHECK_EQ(r.member("23")["roles"].size(), (size_t)1);
     CHECK_EQ(e.store.caseCount("1"), (size_t)1);
@@ -309,8 +310,8 @@ TEST(modules_verify_and_selfroles_never_hand_out_power) {
     CHECK(contains(p.dump(), "I draw"));
     CHECK(contains(press(r, "21", "vg:role:71"), "You now have"));
     CHECK(contains(press(r, "21", "vg:role:71"), "Took"));
-    CHECK(contains(pressErr(r, "21", "vg:role:50"), "isn't on offer"));
     // a forged button gets nobody a mod role
+    CHECK(contains(pressErr(r, "21", "vg:role:50"), "isn't on offer"));
     CHECK(contains(pressErr(r, "21", "vg:nonsense"), "not available"));
 }
 
@@ -334,8 +335,8 @@ TEST(modules_reports_suggestions_tags) {
     std::string del = "vg:report:delete:100:" + m["id"].asStr(), to = "vg:report:timeout:22";
     Json it = click(r, "21", del, "101");
     it["message"] = card;
-    CHECK(contains(errOf([&] { e.modules.button(it, del); }), "permission"));
     // members can't press staff buttons
+    CHECK(contains(errOf([&] { e.modules.button(it, del); }), "permission"));
     CHECK_EQ(r.historySize("100"), (size_t)1);
     it = click(r, "11", del, "101");
     it["message"] = card;
@@ -369,8 +370,8 @@ TEST(modules_rolekeep_names_watch_autoreply) {
     r.d.addMember("1", "31", "sneaky");
     e.dispatch("GUILD_MEMBER_ADD", ev(r.member("31")));
     Json roles = r.member("31")["roles"];
-    CHECK_EQ(roles.size(), (size_t)1);
     // Muted comes back; the mod role and the bot's role do not
+    CHECK_EQ(roles.size(), (size_t)1);
     CHECK_EQ(roles.at(0).asStr(), "71");
     setMod(r, "names", jobj({{"words", "darn"}, {"replace", "Nice name"}}));
     r.d.addMember("1", "32", "!!hoister");
@@ -420,10 +421,10 @@ TEST(modules_schedule_sticky_autoclean) {
     CHECK_EQ(st.size(), (size_t)1);
     for (const auto& k : std::vector<std::string>(st.keys()))
         st[k] = nowSec() - 9999999;
+    // the program was off for months: still only one message
     e.store.setGs("1", "schedule_next", st);
     e.modules.tick();
     e.modules.tick();
-    // the program was off for months: still only one message
     CHECK_EQ(r.sentTo("100").size(), (size_t)1);
     setMod(r, "sticky", jobj({{"items", jarr({jobj({{"channel", "101"}, {"text", "No spam here"}})})}}));
     e.modules.tick();
@@ -432,12 +433,12 @@ TEST(modules_schedule_sticky_autoclean) {
     e.dispatch("MESSAGE_CREATE", r.post("21", "hello", "101"));
     e.modules.tick();
     CHECK_EQ(r.sentTo("101").size(), (size_t)2);
+    // the old copy is gone, the new one is last
     {
         std::lock_guard<std::recursive_mutex> l(r.d.mu);
         auto& v = r.d.messages["101"];
         CHECK_EQ(v.size(), (size_t)2);
         CHECK_EQ(v.back()["content"].asStr(), "No spam here");
-        // the old copy is gone, the new one is last
     }
     Rig q;
     q.ready();
@@ -449,8 +450,8 @@ TEST(modules_schedule_sticky_autoclean) {
             v.push_back(q.msg("21", "old", "100", snow(age)));
         v[0]["pinned"] = true;
     }
-    q.E().modules.tick();
     // the pinned one and the new one stay
+    q.E().modules.tick();
     CHECK_EQ(q.historySize("100"), (size_t)2);
 }
 
@@ -470,10 +471,10 @@ TEST(modules_bulk_actions) {
     CHECK(!r.banned("23"));
     CHECK_EQ(e.store.caseCount("1"), (size_t)3);
     CHECK_EQ(r.d.count("POST /guilds/1/bulk-ban"), 1);
+    // no Manage Server: one by one
     r.d.guilds["1"].botMayBulkBan = false;
     CHECK_EQ(mass("403")["banned"].size(), (size_t)1);
     CHECK(r.banned("403"));
-    // no Manage Server: one by one
     CHECK(contains(errOf([&] { mass("nobody"); }), "Paste the user IDs"));
     {
         std::lock_guard<std::recursive_mutex> l(r.d.mu);
@@ -580,13 +581,13 @@ TEST(automod_v12_rules_and_edits) {
     size_t n = r.historySize("100");
     e.dispatch("MESSAGE_CREATE", f);
     CHECK_EQ(r.historySize("100"), n - 1);
+    // editing a clean message into a bad one no longer works
     Json m = r.post("21", "innocent");
     e.dispatch("MESSAGE_CREATE", m);
     n = r.historySize("100");
     m["content"] = "you scammer";
     m["edited_timestamp"] = isoUtc();
     e.dispatch("MESSAGE_UPDATE", m);
-    // editing a clean message into a bad one no longer works
     CHECK_EQ(r.historySize("100"), n - 1);
 }
 
@@ -599,9 +600,9 @@ TEST(lockdown_and_raid_survive_a_restart) {
     r.d.guilds["1"].channels[0]["permission_overwrites"] =
         jarr({jobj({{"id", "1"}, {"type", 0}, {"allow", "2048"}, {"deny", "0"}})});
     r.E().ensureGuild("1", true);
+    // unlocking puts back exactly what was there
     r.E().mod.lockChannel("1", "100", true, "x");
     r.E().mod.lockChannel("1", "100", false, "x");
-    // unlocking puts back exactly what was there
     CHECK(hasPerm(rules().at(0)["allow"], P::SEND_MESSAGES));
     r.E().mod.lockdown("1", true, "x");
     CHECK(hasPerm(rules().at(0)["deny"], P::SEND_MESSAGES));
@@ -619,4 +620,95 @@ TEST(lockdown_and_raid_survive_a_restart) {
     CHECK_EQ(rules().size(), (size_t)1);
     CHECK(hasPerm(rules().at(0)["allow"], P::SEND_MESSAGES));
     CHECK(!hasPerm(rules().at(0)["deny"], P::SEND_MESSAGES));
+}
+
+// Streamer Mode
+TEST(streamer_links_are_checked) {
+    using namespace streamer;
+    CHECK_EQ(cleanUrl(" twitch.tv/alice "), "https://twitch.tv/alice");
+    CHECK_EQ(cleanUrl("HTTPS://YouTube.com/@alice"), "https://YouTube.com/@alice");
+    CHECK_EQ(cleanUrl("http://my.example.com:8080/a?b=c#d"), "http://my.example.com:8080/a?b=c#d");
+    for (const char* bad :
+         {"", "hello", "javascript:alert(1)", "ftp://a.example.com", "https://", "https://.com",
+          "https://a b.com", "https://twitch.tv@evil.example.com/x", "https://a.example.com:x",
+          "https://a..com", "file:///C:/x", "https://a.example.com/<b>"})
+        CHECK_EQ(cleanUrl(bad), "");
+    CHECK_EQ(cleanUrl("https://a.example.com/" + std::string(600, 'x')), "");
+    CHECK_EQ(siteOf("https://m.twitch.tv/a").name, "Twitch");
+    // looks like Twitch, isn't
+    CHECK_EQ(siteOf("https://nottwitch.tv/a").name, "");
+    CHECK(contains(picture("https://www.twitch.tv/Alice_1"), "live_user_alice_1-"));
+    CHECK_EQ(picture("https://twitch.tv/alice/videos"), "");
+    CHECK(contains(picture("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=3"), "/dQw4w9WgXcQ/"));
+    CHECK(contains(picture("https://youtube.com/live/dQw4w9WgXcQ?si=x"), "/dQw4w9WgXcQ/"));
+    CHECK_EQ(picture("https://youtube.com/@alice"), "");
+    CHECK_EQ(lasted(5), "1m");
+    CHECK_EQ(lasted(4800), "1h 20m");
+}
+
+static Json streamCfg() {
+    return jobj({{"url", "twitch.tv/alice"},
+                 {"channel", "100"},
+                 {"name", "Alice"},
+                 {"title", "Speedruns"},
+                 {"game", "Chess"},
+                 {"ping", "70"},
+                 {"items", jarr({jobj({{"name", "Shop"}, {"url", "shop.example.com"}}),
+                                 jobj({{"name", "Videos"}, {"url", "youtube.com/@alice"}})})}});
+}
+
+TEST(streamer_live_post_and_end) {
+    Rig r;
+    Modules& m = r.E().modules;
+    r.E().ensureGuild("1");
+    CHECK(contains(errOf([&] { m.goLive("1", "", "", "me"); }), "switched off"));
+    setMod(r, "streamer", streamCfg());
+    CHECK(contains(errOf([&] { m.endLive("1", "me"); }), "not live"));
+    m.goLive("1", "", "", "me");
+    auto s = r.sentTo("100");
+    CHECK_EQ(s.size(), (size_t)1);
+    CHECK(startsWith(s[0]["content"].asStr(), "<@&70> "));
+    // only the chosen role is pinged
+    CHECK_EQ(s[0]["allowed_mentions"].dump(),
+             jobj({{"parse", Json::array()}, {"roles", jarr({"70"})}}).dump());
+    const Json& e = s[0]["embeds"].at(0);
+    CHECK_EQ(e["title"].asStr(), "Speedruns");
+    CHECK_EQ(e["url"].asStr(), "https://twitch.tv/alice");
+    CHECK(contains(e["image"]["url"].asStr(), "live_user_alice"));
+    CHECK_EQ(s[0]["components"].at(0)["components"].at(0)["url"].asStr(), "https://twitch.tv/alice");
+    CHECK(m.live("1")["live"].asBool());
+    // pressed twice
+    CHECK(contains(errOf([&] { m.goLive("1", "", "", "me"); }), "already posted"));
+    CHECK_EQ(r.sentTo("100").size(), (size_t)1);
+    m.endLive("1", "me");
+    CHECK(!m.live("1")["live"].asBool());
+    s = r.sentTo("100");
+    CHECK_EQ(s.size(), (size_t)1);
+    // another title for one stream only
+    m.goLive("1", "Just chatting", "", "me");
+    CHECK_EQ(r.sentTo("100").back()["embeds"].at(0)["title"].asStr(), "Just chatting");
+    CHECK_EQ(m.cfg("1", "streamer")["title"].asStr(), "Speedruns");
+}
+
+TEST(streamer_links_card_and_single_link) {
+    Rig r;
+    Modules& m = r.E().modules;
+    r.E().ensureGuild("1");
+    setMod(r, "streamer", streamCfg());
+    m.postPanel("1", "streamer", "101", "me");
+    Json p = r.sentTo("101").back();
+    CHECK_EQ(p["components"].at(0)["components"].size(), (size_t)2);
+    CHECK_EQ(p["components"].at(0)["components"].at(0)["url"].asStr(), "https://shop.example.com");
+    m.postLink("1", "101", "youtu.be/dQw4w9WgXcQ", "@everyone New video", "", "me");
+    p = r.sentTo("101").back();
+    CHECK_EQ(p["allowed_mentions"].dump(), jobj({{"parse", Json::array()}}).dump());
+    CHECK_EQ(p["embeds"].at(0)["title"].asStr(), "@everyone New video");
+    CHECK(contains(errOf([&] { m.postLink("1", "101", "javascript:alert(1)", "", "", "me"); }),
+                   "is not a link"));
+    // @everyone only when it is switched on
+    Json c = streamCfg();
+    c["everyone"] = true;
+    setMod(r, "streamer", c);
+    m.goLive("1", "", "", "me");
+    CHECK_EQ(r.sentTo("100").back()["allowed_mentions"].dump(), jobj({{"parse", jarr({"everyone"})}}).dump());
 }

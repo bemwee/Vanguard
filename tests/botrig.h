@@ -261,6 +261,4 @@ inline std::string errOf(F f, char* kind = nullptr) {
 inline bool hasText(const Json& v, const std::string& needle) {
     return contains(v.dump(), needle);
 }
-
-// namespace rig
 }  // namespace rig

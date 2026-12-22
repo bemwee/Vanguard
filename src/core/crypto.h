@@ -16,5 +16,4 @@ std::string ed25519PublicKey(const std::string& seed32);
 std::string ed25519Sign(const std::string& message, const std::string& seed32);
 bool ed25519Verify(const std::string& message, const std::string& sig64, const std::string& pub32);
 
-// namespace vg
 }  // namespace vg

@@ -26,6 +26,7 @@ void ClearSeen() {
     SeenText().clear();
     DebugPoints().clear();
     DebugPoints().dups.clear();
+    DebugPoints().cut.clear();
 }
 
 void NoteSeen(const std::string& s) {
@@ -67,12 +68,12 @@ static std::string Clean(ImFont* f, const char* s) {
             dropped = true;
         p += n;
     }
+    // "<emoji> Name" -> "Name"
     if (dropped) {
         size_t i = 0;
         while (i < out.size() && out[i] == ' ')
             i++;
         out.erase(0, i);
-        // "<emoji> Name" -> "Name"
     }
     return out;
 }
@@ -178,6 +179,7 @@ void RadialGlow(ImDrawList* dl, ImVec2 c, float r, ImU32 col, int segs) {
 
 void GlowRect(ImDrawList* dl, ImVec2 mn, ImVec2 mx, float rounding, ImU32 col, float spread, float strength) {
     const int N = 6;
+    rounding = Corner(rounding);
     for (int i = N; i >= 1; i--) {
         float t = (float)i / N, e = spread * t;
         float a = strength * (1.f - t) * (1.f - t) * 0.9f + strength * 0.04f;
@@ -189,6 +191,7 @@ void GlowRect(ImDrawList* dl, ImVec2 mn, ImVec2 mx, float rounding, ImU32 col, f
 void Card(ImDrawList* dl, ImVec2 mn, ImVec2 mx, float hover, float alpha, float rounding) {
     if (hover > 0.01f)
         GlowRect(dl, mn, mx, rounding, col::accent, 18.f, 0.16f * hover * alpha);
+    rounding = Corner(rounding);
     dl->AddRectFilled(mn, mx, Fade(Mix(col::card, col::cardHi, hover), alpha), rounding);
     dl->AddRect(mn, mx, Fade(Mix(col::border, col::borderHi, hover * 0.85f), alpha), rounding, 0, 1.f);
 }
@@ -196,6 +199,7 @@ void Card(ImDrawList* dl, ImVec2 mn, ImVec2 mx, float hover, float alpha, float 
 void Pill(ImDrawList* dl, ImVec2 mn, ImVec2 mx, ImU32 fill, ImU32 border, float rounding) {
     if (rounding < 0)
         rounding = (mx.y - mn.y) * .5f;
+    rounding = Corner(rounding);
     dl->AddRectFilled(mn, mx, fill, rounding);
     if (border)
         dl->AddRect(mn, mx, border, rounding, 0, 1.f);
@@ -240,16 +244,16 @@ bool Button(ImDrawList* dl, const char* id, ImVec2 mn, ImVec2 mx, const char* la
         r.t0 = now;
     }
 
-    const float rnd = 10.f;
+    const float rnd = Corner(10.f);
     float inset = p * 1.5f;
     ImVec2 a(mn.x + inset, mn.y + inset), b(mx.x - inset, mx.y - inset);
     ImU32 fill, border, txt;
     if (st == BtnStyle::Primary) {
         if (h > 0.01f)
-            GlowRect(dl, a, b, rnd, col::accent, 16.f, 0.5f * h * alpha);
+            GlowRect(dl, a, b, 10.f, col::accent, 16.f, 0.5f * h * alpha);
         fill = Fade(Mix(col::accent, col::accentHi, h * 0.45f), alpha);
         border = 0;
-        txt = Fade(IM_COL32(255, 255, 255, 255), alpha);
+        txt = Fade(TextOn(col::accent), alpha);
     } else {
         fill = Fade(Mix(col::card, col::accentDim, h * 0.7f), alpha);
         border = Fade(Mix(col::border, col::accent, h), alpha);
@@ -295,10 +299,15 @@ bool Toggle(ImDrawList* dl, const char* id, ImVec2 pos, bool* v, float alpha) {
     float h = Anim().Smooth(gid + 1, hov ? 1.f : 0.f, 14.f);
     if (k > 0.01f)
         GlowRect(dl, mn, mx, 12.f, col::accent, 10.f, 0.35f * k * alpha);
-    dl->AddRectFilled(mn, mx, Fade(Mix(Mix(col::cardHi, col::border, h), col::accent, k), alpha), 12.f);
+    dl->AddRectFilled(mn, mx, Fade(Mix(Mix(col::cardHi, col::border, h), col::accent, k), alpha),
+                      Corner(12.f));
     float kx = Lerp(pos.x + 12.f, pos.x + 32.f, k);
-    dl->AddCircleFilled(ImVec2(kx, pos.y + 12.f), 8.f + h * 0.6f,
-                        Fade(Mix(col::textDim, IM_COL32(255, 255, 255, 255), k), alpha), 20);
+    ImU32 knob = Fade(Mix(col::textDim, TextOn(col::accent), k), alpha);
+    float kr = 8.f + h * 0.6f;
+    if (Corner(1.f) > 0.f)
+        dl->AddCircleFilled(ImVec2(kx, pos.y + 12.f), kr, knob, 20);
+    else
+        dl->AddRectFilled(ImVec2(kx - kr, pos.y + 12.f - kr), ImVec2(kx + kr, pos.y + 12.f + kr), knob);
     return clicked;
 }
 
@@ -313,8 +322,9 @@ bool CheckBox(ImDrawList* dl, const char* id, ImVec2 pos, bool* v, float alpha) 
         *v = !*v;
     float k = Anim().Smooth(gid, *v ? 1.f : 0.f, 18.f, *v ? 1.f : 0.f);
     float h = Anim().Smooth(gid + 1, hov ? 1.f : 0.f, 14.f);
-    dl->AddRectFilled(mn, mx, Fade(Mix(col::card, col::accent, k), alpha), 6.f);
-    dl->AddRect(mn, mx, Fade(Mix(Mix(col::border, col::borderHi, h), col::accent, k), alpha), 6.f, 0, 1.4f);
+    dl->AddRectFilled(mn, mx, Fade(Mix(col::card, col::accent, k), alpha), Corner(6.f));
+    dl->AddRect(mn, mx, Fade(Mix(Mix(col::border, col::borderHi, h), col::accent, k), alpha), Corner(6.f), 0,
+                1.4f);
     if (k > 0.001f) {
         // draw the tick progressively
         ImVec2 A(pos.x + 5.2f, pos.y + 10.4f), B(pos.x + 8.6f, pos.y + 14.0f), C(pos.x + 15.2f, pos.y + 6.2f);
@@ -328,20 +338,20 @@ bool CheckBox(ImDrawList* dl, const char* id, ImVec2 pos, bool* v, float alpha) 
             float t = (len - l1) / l2;
             dl->PathLineTo(ImVec2(Lerp(B.x, C.x, t), Lerp(B.y, C.y, t)));
         }
-        dl->PathStroke(Fade(IM_COL32(255, 255, 255, 255), alpha * Clamp01(k * 3.f)), 0, 2.2f);
+        dl->PathStroke(Fade(TextOn(col::accent), alpha * Clamp01(k * 3.f)), 0, 2.2f);
     }
     return clicked;
 }
 
 void Bar(ImDrawList* dl, ImVec2 mn, ImVec2 mx, float frac, ImU32 colA, ImU32 colB, float alpha) {
-    float h = mx.y - mn.y, r = h * .5f;
+    float h = mx.y - mn.y, r = Corner(h * .5f);
     dl->AddRectFilled(mn, mx, Fade(col::cardHi, alpha), r);
     frac = Clamp01(frac);
     float w = std::max(h, (mx.x - mn.x) * frac);
     if (frac <= 0.001f)
         return;
     ImVec2 fb(mn.x + w, mx.y);
-    GlowRect(dl, mn, fb, r, colA, 8.f, 0.28f * alpha);
+    GlowRect(dl, mn, fb, h * .5f, colA, 8.f, 0.28f * alpha);
     dl->AddRectFilled(mn, fb, Fade(Mix(colA, colB, frac), alpha), r);
     // shimmer sweep
     float ph = std::fmod((float)ImGui::GetTime() * 0.45f, 1.6f) - 0.3f;
@@ -461,8 +471,8 @@ void DrawToasts(ImVec2 ds) {
         ImVec2 mn(x1 - w, t.y), mx(x1, t.y + h);
         ImU32 ac = t.good ? col::good : col::accent;
         GlowRect(dl, mn, mx, 12.f, ac, 18.f, 0.30f * a);
-        dl->AddRectFilled(mn, mx, Fade(col::cardHi, a), 12.f);
-        dl->AddRect(mn, mx, Fade(Mix(col::border, ac, 0.7f), a), 12.f, 0, 1.f);
+        dl->AddRectFilled(mn, mx, Fade(col::cardHi, a), Corner(12.f));
+        dl->AddRect(mn, mx, Fade(Mix(col::border, ac, 0.7f), a), Corner(12.f), 0, 1.f);
         dl->AddRectFilled(ImVec2(mn.x, mn.y + 12.f), ImVec2(mn.x + 3.f, mx.y - 12.f), Fade(ac, a), 2.f);
         dl->AddCircleFilled(ImVec2(mn.x + 30.f, (mn.y + mx.y) * .5f), 12.f,
                             Fade(Mix(col::card, ac, 0.25f), a), 20);
@@ -474,5 +484,4 @@ void DrawToasts(ImVec2 ds) {
     }
 }
 
-// namespace vg
 }  // namespace vg

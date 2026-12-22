@@ -61,7 +61,7 @@ If a member talks about hurting themselves or someone else, a person should resp
 
 ## 8. Third-party services
 
-Vanguard depends on Discord and GitHub. They can change or shut down their services, rules or limits at any time, which may make features stop working. Using Discord through a bot or a tool can lead Discord to limit or close a bot or an account if its rules are broken. We are not responsible for what Discord or GitHub do.
+Vanguard depends on Discord and GitHub (and on Google, if you sign in with it). They can change or shut down their services, rules or limits at any time, which may make features stop working. Using Discord through a bot or a tool can lead Discord to limit or close a bot or an account if its rules are broken. We are not responsible for what Discord, GitHub or Google do.
 
 ## 9. Updates
 

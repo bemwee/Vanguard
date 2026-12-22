@@ -12,8 +12,6 @@ struct Missing : PageBase {
 
     void Draw(App&) override { ui::Title(PageKey(p), "This page isn't available."); }
 };
-
-// namespace
 }  // namespace
 
 std::unique_ptr<PageBase> MakePage(Page p) {
@@ -31,9 +29,9 @@ std::unique_ptr<PageBase> MakePage(Page p) {
     if (!r)
         r = MakeAppPage(p);
     if (!r)
+        r = MakeInfoPage(p);
+    if (!r)
         r.reset(new Missing(p));
     return r;
 }
-
-// namespace vg
 }  // namespace vg

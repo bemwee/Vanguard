@@ -49,7 +49,7 @@ struct Bots : PageBase {
                 if (b["active"].asBool()) {
                     ImVec2 ts = TextSz(F.small, "In use");
                     ImVec2 a1(p.x + ui::Avail() - ts.x - 22.f, p.y + 12.f), b1(p.x + ui::Avail(), p.y + 34.f);
-                    dl->AddRectFilled(a1, b1, Fade(Mix(col::card, col::good, 0.2f)), 11.f);
+                    dl->AddRectFilled(a1, b1, Fade(Mix(col::card, col::good, 0.2f)), Corner(11.f));
                     TxtC(dl, F.small, a1, b1, Fade(col::good), "In use");
                 }
                 ImGui::Dummy(ImVec2(ui::Avail(), 54.f));
@@ -463,8 +463,9 @@ struct Presence : PageBase {
             if (prev.loaded()) {
                 ImDrawList* dl = ImGui::GetWindowDrawList();
                 ImVec2 p = ImGui::GetCursorScreenPos();
-                dl->AddRectFilled(p, ImVec2(p.x + ui::Avail(), p.y + 78.f), Fade(col::bg), 10.f);
-                dl->AddRect(p, ImVec2(p.x + ui::Avail(), p.y + 78.f), Fade(col::border), 10.f, 0, 1.f);
+                dl->AddRectFilled(p, ImVec2(p.x + ui::Avail(), p.y + 78.f), Fade(col::bg), Corner(10.f));
+                dl->AddRect(p, ImVec2(p.x + ui::Avail(), p.y + 78.f), Fade(col::border), Corner(10.f), 0,
+                            1.f);
                 Txt(dl, F.small, ImVec2(p.x + 14.f, p.y + 10.f), Fade(col::textMute), "Preview");
                 Txt(dl, F.body, ImVec2(p.x + 14.f, p.y + 28.f), Fade(col::text),
                     Fit(F.body, pl["details"].asStr(), ui::Avail() - 28.f).c_str());
@@ -525,32 +526,17 @@ struct ModulesPage : PageBase {
     void Show(App&) override { mods.Reset(); }
 
     static bool Target(const std::string& id, Page& p) {
-        static const std::pair<const char*, Page> m[] = {{"moderation", Page::Moderation},
-                                                         {"modtools", Page::ModTools},
-                                                         {"cases", Page::Cases},
-                                                         {"antiraid", Page::AntiRaid},
-                                                         {"automod", Page::AutoMod},
-                                                         {"slash", Page::Slash},
-                                                         {"modbuttons", Page::ModButtons},
-                                                         {"database", Page::Database},
-                                                         {"presence", Page::Presence},
-                                                         {"eventlog", Page::EventLog},
-                                                         {"antinuke", Page::AntiNuke},
-                                                         {"tickets", Page::Tickets},
-                                                         {"reports", Page::Reports},
-                                                         {"suggestions", Page::Reports},
-                                                         {"verify", Page::SelfRoles},
-                                                         {"selfroles", Page::SelfRoles},
-                                                         {"rolekeep", Page::SelfRoles},
-                                                         {"autoreply", Page::Replies},
-                                                         {"tags", Page::Replies},
-                                                         {"schedule", Page::Schedule},
-                                                         {"sticky", Page::Schedule},
-                                                         {"autoclean", Page::Schedule},
-                                                         {"names", Page::Names},
-                                                         {"watch", Page::Names},
-                                                         {"bulk", Page::Bulk},
-                                                         {"insights", Page::Insights}};
+        static const std::pair<const char*, Page> m[] = {
+            {"moderation", Page::Moderation}, {"modtools", Page::ModTools},   {"cases", Page::Cases},
+            {"antiraid", Page::AntiRaid},     {"automod", Page::AutoMod},     {"slash", Page::Slash},
+            {"modbuttons", Page::ModButtons}, {"database", Page::Database},   {"presence", Page::Presence},
+            {"eventlog", Page::EventLog},     {"antinuke", Page::AntiNuke},   {"tickets", Page::Tickets},
+            {"reports", Page::Reports},       {"suggestions", Page::Reports}, {"verify", Page::SelfRoles},
+            {"selfroles", Page::SelfRoles},   {"rolekeep", Page::SelfRoles},  {"autoreply", Page::Replies},
+            {"tags", Page::Replies},          {"schedule", Page::Schedule},   {"sticky", Page::Schedule},
+            {"autoclean", Page::Schedule},    {"names", Page::Names},         {"watch", Page::Names},
+            {"streamer", Page::Streamer},     {"staff", Page::Staff},         {"bulk", Page::Bulk},
+            {"insights", Page::Insights}};
         for (const auto& x : m)
             if (id == x.first) {
                 p = x.second;
@@ -569,7 +555,8 @@ struct ModulesPage : PageBase {
             {"selfroles", Icon::Users},    {"rolekeep", Icon::Restore},  {"autoreply", Icon::Chat},
             {"tags", Icon::Copy},          {"schedule", Icon::Clock},    {"sticky", Icon::Mail},
             {"autoclean", Icon::Close},    {"names", Icon::User},        {"watch", Icon::Search},
-            {"bulk", Icon::Ban},           {"insights", Icon::Signal}};
+            {"streamer", Icon::Play},      {"staff", Icon::Users},       {"bulk", Icon::Ban},
+            {"insights", Icon::Signal}};
         for (const auto& x : m)
             if (id == x.first)
                 return x.second;
@@ -617,7 +604,7 @@ struct ModulesPage : PageBase {
             ImU32 tc = music ? col::textMute : on ? col::good : col::textDim;
             ImVec2 ts = TextSz(F.small, tag.c_str());
             ImVec2 a1(mx.x - ts.x - 32.f, mn.y + 20.f), b1(mx.x - 14.f, mn.y + 42.f);
-            dl->AddRectFilled(a1, b1, Fade(Mix(col::card, tc, 0.18f)), 11.f);
+            dl->AddRectFilled(a1, b1, Fade(Mix(col::card, tc, 0.18f)), Corner(11.f));
             TxtC(dl, F.small, a1, b1, Fade(tc), tag.c_str());
             Txt(dl, F.mid, ImVec2(mn.x + 18.f, mn.y + 68.f), Fade(col::text), m["name"].asStr().c_str());
             NoteSeen(m["note"].asStr());
@@ -636,7 +623,8 @@ struct Customize : PageBase {
     void Draw(App& a) override {
         const Json& ui_ = a.St()["cfg"]["ui"];
         ui::Title("Customize", "Make Vanguard yours. Changes apply instantly and are remembered.");
-        if (ui::CardBegin("cz.theme", "Colour theme", "Pick the accent colour for the whole panel.")) {
+        if (ui::CardBegin("cz.theme", "Colour theme",
+                          "Pick the colour for the whole window, the bar at the top and the icon.")) {
             int n = 0;
             const ThemeDef* ts = Themes(&n);
             float cw = 150.f, startX = ImGui::GetCursorScreenPos().x;
@@ -652,8 +640,8 @@ struct Customize : PageBase {
                 ImGui::PopID();
                 DebugPoints()[id] = ImVec2((mn.x + mx.x) * .5f, (mn.y + mx.y) * .5f);
                 bool on = ui_["theme"].asStr() == ts[i].key;
-                dl->AddRectFilled(mn, mx, Fade(hov ? col::cardHi : col::bg), 12.f);
-                dl->AddRect(mn, mx, Fade(on ? ts[i].accent : col::border), 12.f, 0, on ? 2.f : 1.f);
+                dl->AddRectFilled(mn, mx, Fade(hov ? col::cardHi : col::bg), Corner(12.f));
+                dl->AddRect(mn, mx, Fade(on ? ts[i].accent : col::border), Corner(12.f), 0, on ? 2.f : 1.f);
                 dl->AddCircleFilled(ImVec2(mn.x + 28.f, (mn.y + mx.y) * .5f), 13.f, Fade(ts[i].accent), 24);
                 dl->AddCircleFilled(ImVec2(mn.x + 28.f, (mn.y + mx.y) * .5f), 6.f, Fade(ts[i].accentHi), 16);
                 Txt(dl, F.body, ImVec2(mn.x + 52.f, (mn.y + mx.y) * .5f - F.body->FontSize * .5f),
@@ -664,6 +652,20 @@ struct Customize : PageBase {
         }
         ui::CardEnd();
         ui::Gap(14.f);
+        if (ui::CardBegin("cz.shape", "Shape", "How round the cards, buttons and boxes are.")) {
+            int n = 0, at = 0;
+            const ShapeDef* s = Shapes(&n);
+            std::vector<std::string> names;
+            for (int i = 0; i < n; i++) {
+                names.push_back(s[i].name);
+                if (ui_["shape"].asStr() == s[i].key)
+                    at = i;
+            }
+            if (ui::Seg("cz.shape", at, names))
+                a.Do("app.setCfg", jobj({{"key", "ui.shape"}, {"value", s[at].key}}));
+        }
+        ui::CardEnd();
+        ui::Gap(14.f);
         if (ui::CardBegin("cz.feel", "Feel")) {
             CfgSwitch(a, "cz.motion", "Animations", "ui.motion", true,
                       "Fades and slides between pages. Turn off for a calmer, faster feel.");
@@ -671,6 +673,7 @@ struct Customize : PageBase {
             if (ui::Btn("cz.reset", "Back to the default look", Icon::Restore, BtnStyle::Ghost)) {
                 RunSeq(a,
                        {{"app.setCfg", jobj({{"key", "ui.theme"}, {"value", "crimson"}})},
+                        {"app.setCfg", jobj({{"key", "ui.shape"}, {"value", "classic"}})},
                         {"app.setCfg", jobj({{"key", "ui.motion"}, {"value", true}})}},
                        []() { Toast("Back to the default look.", true); });
             }
@@ -679,7 +682,6 @@ struct Customize : PageBase {
     }
 };
 
-// namespace
 }  // namespace
 
 std::unique_ptr<PageBase> MakeBotPage(Page p) {
@@ -699,5 +701,4 @@ std::unique_ptr<PageBase> MakeBotPage(Page p) {
     }
 }
 
-// namespace vg
 }  // namespace vg

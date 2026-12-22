@@ -255,9 +255,8 @@ Json Impl::allMembers() {
             have.insert(m["id"].text());
             out.push(m);
         }
-    for (const std::string& uid :
-         // people who verified but are not in the list: a missing list never blocks anyone
-         store.ids()) {
+    // people who verified but are not in the list: a missing list never blocks anyone
+    for (const std::string& uid : store.ids()) {
         if (have.count(uid))
             continue;
         Login l;
@@ -899,5 +898,4 @@ void Impl::addRestore(ActionTable& t) {
     };
 }
 
-// namespace vg
 }  // namespace vg

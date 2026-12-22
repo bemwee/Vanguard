@@ -108,10 +108,10 @@ TEST(engine_gateway_end_to_end) {
     deliver(r, ev("GUILD_CREATE", guildPayload(r)));
     CHECK(waitFor([&] { return e.cache.hasGuild("1") && e.gatewayState() == "online"; }));
     CHECK_EQ(e.cache.appId(), "111222333444555666");
+    // slash commands registered once the server shows up
     CHECK(waitFor([&] {
         std::lock_guard<std::recursive_mutex> l(r.d.mu);
-        return r.d.commandsRegistered.size() == 47;
-        // slash commands registered once the server shows up
+        return r.d.commandsRegistered.size() == 51;
     }));
     CHECK(waitFor([&] { return startsWith(e.getG("slash_sig").asStr(), "111222333444555666:"); }));
     CHECK_EQ(r.d.count("PUT /applications/111222333444555666/commands"), 1);
@@ -135,10 +135,10 @@ TEST(engine_gateway_end_to_end) {
         if (x.name == "message" && x.data["content"].asStr() == "hello everyone")
             sawMsg = true;
     CHECK(sawMsg);
+    // removed by auto-mod
     Json bad = r.post("21", "you darn thing");
     deliver(r, ev("MESSAGE_CREATE", bad));
     CHECK(waitFor([&] { return r.historySize("100") == 1; }));
-    // removed by auto-mod
     e.waitIdle();
     // edit + delete
     Json edited = ok;
@@ -170,9 +170,9 @@ TEST(engine_gateway_end_to_end) {
     r.d.addChannel("2", "200", "chat");
     deliver(r, ev("GUILD_CREATE", guildPayload(r, "2")));
     CHECK(waitFor([&] { return e.state()["guilds"].size() == 2; }));
+    // same commands: not registered again
     deliver(r, ev("GUILD_DELETE", jobj({{"id", "2"}})));
     CHECK(waitFor([&] { return e.state()["guilds"].size() == 1; }));
-    // same commands: not registered again
     CHECK_EQ(r.d.count("PUT /applications/111222333444555666/commands"), 1);
     // stop
     Json off = e.stop();
@@ -256,6 +256,7 @@ TEST(engine_fatal_close_codes_and_start_errors) {
         CHECK_EQ(k, 'A');
         CHECK(!e.gatewayWanted());
     }
+    // starting twice does nothing new
     {
         Rig r(true);
         Engine& e = r.E();
@@ -265,7 +266,6 @@ TEST(engine_fatal_close_codes_and_start_errors) {
         CHECK(again["running"].asBool());
         CHECK(waitFor([&] { return gwCount(r, 2) >= 1; }));
         CHECK_EQ(r.d.count("WS "), 1);
-        // starting twice does nothing new
     }
 }
 
@@ -279,9 +279,9 @@ TEST(engine_reconnects_and_resumes_after_a_drop) {
     CHECK(waitFor([&] { return gwCount(r, 6) == 1; }, 5000));
     CHECK_EQ(gwLast(r, 6)["d"]["session_id"].asStr(), "sess1");
     CHECK_EQ(r.d.count("WS wss://resume.fake"), 1);
+    // nothing was lost
     deliver(r, "{\"op\":0,\"s\":" + std::to_string(++g_seq) + ",\"t\":\"RESUMED\",\"d\":{}}");
     CHECK(waitFor([&] { return e.gatewayState() == "online"; }));
-    // nothing was lost
     CHECK(e.cache.hasGuild("1"));
 }
 
@@ -297,37 +297,37 @@ TEST(engine_asks_for_the_member_list_when_a_module_needs_it) {
 }
 
 TEST(engine_register_commands_signature) {
+    // no application id yet
     Rig r;
     Engine& e = r.E();
     e.ensureToken();
     CHECK(!e.registerCommands());
-    // no application id yet
     CHECK_EQ(r.d.count("PUT /applications"), 0);
     e.cache.setAppId("111222333444555666");
     CHECK(e.registerCommands());
     CHECK_EQ(r.d.count("PUT /applications/111222333444555666/commands"), 1);
-    CHECK_EQ(r.d.commandsRegistered.size(), (size_t)47);
-    CHECK(e.registerCommands());
+    CHECK_EQ(r.d.commandsRegistered.size(), (size_t)51);
     // same list: nothing sent
+    CHECK(e.registerCommands());
     CHECK_EQ(r.d.count("PUT /applications/"), 1);
     CHECK(e.registerCommands(true));
     CHECK_EQ(r.d.count("PUT /applications/"), 2);
+    // another bot = another signature
     e.cache.setAppId("999888777666555444");
     CHECK(e.registerCommands());
-    // another bot = another signature
     CHECK_EQ(r.d.count("PUT /applications/999888777666555444/commands"), 1);
     e.setG("slash_sig", "");
     r.d.failContains = "PUT /applications";
     CHECK(!e.registerCommands());
     r.d.failContains.clear();
     CHECK_EQ(e.getG("slash_sig").asStr(), "");
+    // the next try works
     bool warned = false;
     for (auto& l : e.logLines())
         if (contains(l.text, "Couldn't register"))
             warned = true;
     CHECK(warned);
     CHECK(e.registerCommands());
-    // the next try works
     CHECK(!e.getG("slash_sig").asStr().empty());
 }
 
@@ -363,10 +363,10 @@ TEST(engine_status_payload_and_live_update) {
     CHECK_EQ(gwLast(r, 2)["d"]["presence"]["activities"].at(0)["name"].asStr(), "chess");
     deliver(r, ev("READY", readyPayload()));
     CHECK(waitFor([&] { return e.gatewayState() == "online"; }));
+    // changed while running: sent at once
     e.setG("status", jobj({{"type", "playing"}, {"text", "later"}, {"status", "online"}}));
     e.applyStatus();
     CHECK(waitFor([&] { return gwCount(r, 3) >= 1; }));
-    // changed while running: sent at once
     CHECK_EQ(gwLast(r, 3)["d"]["activities"].at(0)["name"].asStr(), "later");
 }
 
@@ -432,12 +432,12 @@ TEST(engine_logs_events_and_serialize) {
     auto last2 = e.logLines(0, 2);
     CHECK_EQ(last2.size(), (size_t)2);
     CHECK_EQ(last2[1].text, "three");
+    // a broken listener can't break the bot
     e.onLog = [](const std::string&, const std::string&) {
         throw std::runtime_error("listener bug");
     };
     e.log("info", "still fine");
     auto all = e.logLines();
-    // a broken listener can't break the bot
     CHECK_EQ(all.back().text, "still fine");
     for (int i = 0; i < 2100; i++) {
         e.log("info", "x" + std::to_string(i));
@@ -478,12 +478,11 @@ TEST(engine_logs_events_and_serialize) {
     CHECK_EQ(row["author_display"].asStr(), "Alice G");
     CHECK(!row["is_bot"].asBool());
     CHECK_EQ(row["ts"].asStr(), "2024-05-05T10:00:00Z");
+    // attachments, sticker, embeds, then a gif link in the text
     std::string kinds;
     for (const Json& x : row["media"].arr())
         kinds += x.at(0).asStr() + ",";
-    // attachments, sticker, embeds, then a gif
     CHECK_EQ(kinds, "IMAGE,VIDEO,FILE,STICKER,GIF,EMBED,GIF,");
-    // link in the text
     m["member"]["nick"] = "Ally";
     CHECK_EQ(e.serialize(m)["author_display"].asStr(), "Ally");
     Json bare = jobj({{"id", "6"}, {"author", jobj({{"id", "1"}, {"username", "u"}, {"bot", true}})}});
@@ -513,7 +512,6 @@ TEST(engine_shuts_down_cleanly_while_busy) {
         for (int i = 0; i < 5; i++)
             deliver(r, ev("INTERACTION_CREATE", interaction(r, "11", "stats")));
         sleepMs(15 * round);
-        // the Rig goes away with work still queued - no crash, no hang, no sanitizer report
-    }
+    }  // the Rig goes away with work still queued - no crash, no hang, no sanitizer report
     CHECK(true);
 }

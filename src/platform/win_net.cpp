@@ -409,9 +409,8 @@ private:
                                      u.secure() ? WINHTTP_FLAG_SECURE : 0));
         if (!rq.h)
             return failure(describeError(GetLastError()));
-        // redirects are followed here, where the token can be
+        // redirects are followed here, where the token can be dropped on the way
         DWORD noRedirects = WINHTTP_DISABLE_REDIRECTS;
-        // dropped on the way
         WinHttpSetOption(rq.h, WINHTTP_OPTION_DISABLE_FEATURE, &noRedirects, sizeof noRedirects);
         int t = timeoutMs > 0 ? timeoutMs : 30000;
         WinHttpSetTimeouts(rq.h, t, t, t, t);
@@ -479,15 +478,11 @@ private:
     Handle session_;
 };
 
-// namespace
 }  // namespace
 
 std::unique_ptr<Net> makeWinNet() {
     return std::unique_ptr<Net>(new WinNet());
 }
 
-// namespace vg
 }  // namespace vg
-
-// _WIN32
-#endif
+#endif  // _WIN32

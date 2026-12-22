@@ -58,9 +58,9 @@ void Impl::saveSeen() {
 void Impl::checkBan(bool lg) {
     remote::Remote r(net, c.opt_.repo, c.opt_.publicKeyHex);
     r.rawBase = c.opt_.rawBase;
-    // key ids to look for: the key in use now + any that caused a ban before
+    // key ids to look for: the key in use now + any that caused a ban before (so removing the key doesn't
+    // undo a ban)
     std::vector<long long> mine;
-    // (so removing the key doesn't undo a ban)
     std::string key = cfg.secretGet("license_key");
     if (!key.empty()) {
         try {
@@ -124,10 +124,10 @@ void Impl::checkBan(bool lg) {
     if (was.empty()) {
         if (lg)
             log("error", "Your access to Vanguard has been revoked: " + msg);
+        // no bot keeps running for a revoked copy
         try {
             c.engine_->stop();
         } catch (...) {
-            // no bot keeps running for a revoked copy
         }
         stopVerify();
     }
@@ -178,10 +178,11 @@ Json Impl::checkUpdate(bool manual) {
         if (err.empty()) {
             upd = info;
             lastUpdateCheck = nowSec();
-        } else {
+        }
+        // a failed background check tries again in 15 minutes
+        else {
             updError = err;
             lastUpdateCheck = nowSec() - kUpdateEvery + 900;
-            // a failed background check tries again in 15 minutes
         }
     }
     rev++;
@@ -308,10 +309,10 @@ void Impl::addApp(ActionTable& t) {
         im.licenseStatus(true);
         im.log("ok",
                "Key accepted: " + s["title"].asStr() + (s["lifetime"].asBool() ? " (lifetime)" : "") + ".");
+        // a key that was revoked is refused straight away
         try {
             im.checkBan(true);
         } catch (...) {
-            // a key that was revoked is refused straight away
         }
         im.rev++;
         return im.licenseStatus(true);
@@ -410,9 +411,9 @@ void Impl::addApp(ActionTable& t) {
                 v.asNum() != (double)(long long)v.asNum())
                 throw UserError("The port must be a number between 1024 and 65535 (8765 is the usual one).");
         }
-        // the value has to be the same kind of thing as the setting (on/off, number, text) - the config
+        // the value has to be the same kind of thing as the setting (on/off, number, text) - the config would
+        // quietly swap a wrong one for the default
         {
-            // would quietly swap a wrong one for the default
             const Json* def = &configDefaults();
             for (const std::string& part : split(key, '.'))
                 def = def->isObj() ? &(*def)[part] : nullptr;
@@ -512,5 +513,4 @@ void Impl::addApp(ActionTable& t) {
     };
 }
 
-// namespace vg
 }  // namespace vg

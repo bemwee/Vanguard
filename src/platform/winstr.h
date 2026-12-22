@@ -7,8 +7,5 @@ namespace vg {
 namespace winplat {
 std::string toUtf8(const std::wstring& w);
 std::wstring toWide(const std::string& s);
-// namespace winplat
 }  // namespace winplat
-
-// namespace vg
 }  // namespace vg

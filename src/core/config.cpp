@@ -81,9 +81,10 @@ static Json buildDefaults() {
       "channels_excluded": {},
       "members_excluded": {},
       "options": {"copy_roles": true, "copy_nicknames": true, "skip_bots": true, "only_verified": true, "dry_run": false,
-                  "confirm_before_run": true, "auto_snapshot": true, "delay_seconds": 1.1, "check_updates": true},
+                  "confirm_before_run": true, "auto_snapshot": true, "delay_seconds": 1.1, "check_updates": true,
+                  "hide_private": false, "ask_signin": true},
       "window": {"fullscreen": false, "width": 1180, "height": 760, "scale": 1.0},
-      "ui": {"last_tab": "dashboard", "channel_filter": "", "member_filter": "", "guild": "", "theme": "crimson", "font": "roboto",
+      "ui": {"last_tab": "dashboard", "channel_filter": "", "member_filter": "", "guild": "", "theme": "crimson", "shape": "classic", "font": "roboto",
              "sounds": false, "folded": "", "motion": true, "density": "comfortable", "wallpaper": "aurora"}
     })");
 }
@@ -289,5 +290,4 @@ bool Config::reset() {
     return save();
 }
 
-// namespace vg
 }  // namespace vg

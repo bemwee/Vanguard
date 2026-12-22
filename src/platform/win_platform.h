@@ -19,8 +19,5 @@ void fillPlatform(Platform& p);
 /// the window the file dialogs belong to (null = none yet)
 void setDialogOwner(void* hwnd);
 
-// namespace winplat
 }  // namespace winplat
-
-// namespace vg
 }  // namespace vg

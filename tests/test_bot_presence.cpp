@@ -97,17 +97,17 @@ TEST(presence_payload_text_and_limits) {
     CHECK_EQ(p["state"].asStr(), "7 members \xC2\xB7 Vanguard");
     CHECK_EQ(p["timestamps"]["start"].asInt(), 200LL);
     CHECK_EQ(p["type"].asInt(), 0LL);
-    Json q = presence::buildPayload(cfg, v, 3, 100, 200);
     // frame 3 % 2 = 1: "B" is one character, Discord wants 2+, so it is left out
+    Json q = presence::buildPayload(cfg, v, 3, 100, 200);
     CHECK(q["details"].isNull());
     CHECK(q["state"].isNull());
     Json app = cfg;
     app["timestamp"] = "app";
     CHECK_EQ(presence::buildPayload(app, v, 0, 100, 200)["timestamps"]["start"].asInt(), 100LL);
+    // bot not online yet: no timer
     Json none = cfg;
     none["timestamp"] = "none";
     CHECK(presence::buildPayload(none, v, 0, 100, 200)["timestamps"].isNull());
-    // bot not online yet: no timer
     CHECK(presence::buildPayload(cfg, v, 0, 100, 0)["timestamps"].isNull());
     Json priv = cfg;
     priv["privacy"] = true;
@@ -191,40 +191,40 @@ TEST(presence_manager_connects_rotates_and_dedupes) {
     CHECK_EQ(s.sent.size(), (size_t)1);
     CHECK_EQ(s.sent[0]["details"].asStr(), "Managing Alpha");
     CHECK_EQ(m.updates(), 1LL);
+    // same text: nothing new is sent
     m.tick(t + 1);
     m.tick(t + 5);
     CHECK_EQ(s.sent.size(), (size_t)1);
-    // same text: nothing new is sent
     CHECK_EQ(m.status(), "connected");
+    // next line after the interval
     m.tick(t + 21);
     CHECK_EQ(s.sent.size(), (size_t)2);
-    // next line after the interval
     CHECK_EQ(s.sent[1]["details"].asStr(), "Online for 3m");
+    // and back around
     m.tick(t + 42);
     CHECK_EQ(s.sent.size(), (size_t)3);
-    // and back around
     CHECK_EQ(s.sent[2]["details"].asStr(), "Managing Alpha");
+    // Discord only takes a few updates, so wait a few seconds
     m.setVars({{"server", "Beta"}, {"uptime", "3m"}}, 0);
     m.tick(t + 43);
-    // Discord only takes a few updates, so wait a few seconds
     CHECK_EQ(s.sent.size(), (size_t)3);
     m.tick(t + 47);
     CHECK_EQ(s.sent.size(), (size_t)4);
     CHECK_EQ(s.sent[3]["details"].asStr(), "Managing Beta");
     CHECK_EQ(m.last()["details"].asStr(), "Managing Beta");
     CHECK_EQ(s.connects, 1);
+    // never moves on
     Json oneLine = cfgOn();
     oneLine["rotate"] = false;
     m.configure(oneLine);
     m.tick(t + 60);
     CHECK_EQ(s.sent.back()["details"].asStr(), "Managing Beta");
     m.tick(t + 90);
-    // never moves on
     CHECK_EQ(s.sent.back()["details"].asStr(), "Managing Beta");
+    // saving the settings again re-sends right away
     size_t before = s.sent.size();
     m.configure(oneLine);
     m.tick(t + 100);
-    // saving the settings again re-sends right away
     CHECK_EQ(s.sent.size(), before + 1);
 }
 
@@ -243,16 +243,16 @@ TEST(presence_manager_off_and_bad_ids) {
     m.configure(cfgOn());
     m.tick(1002);
     CHECK_EQ(m.status(), "connected");
+    // the card is cleared first
     Json off = cfgOn();
     off["enabled"] = false;
     m.configure(off);
     m.tick(1003);
     CHECK_EQ(m.status(), "off");
     CHECK_EQ(s.closes, 1);
-    // the card is cleared first
     CHECK(s.sent.back().isNull());
-    m.tick(1004);
     // and nothing reconnects
+    m.tick(1004);
     CHECK_EQ(s.connects, 1);
     s.failConnect = true;
     s.badId = true;
@@ -272,8 +272,8 @@ TEST(presence_manager_retries_and_recovers) {
     CHECK_EQ(s.connects, 1);
     CHECK_EQ(m.status(), "waiting");
     CHECK(contains(m.detail(), "Open Discord"));
-    m.tick(1005);
     // waits 10 s between tries
+    m.tick(1005);
     CHECK_EQ(s.connects, 1);
     s.failConnect = false;
     m.tick(1011);
@@ -335,10 +335,10 @@ TEST(presence_manager_thread_starts_and_stops) {
     m.start();
     CHECK(rig::waitFor([&] { return m.status() == "connected"; }, 4000));
     CHECK(m.updates() >= 1);
+    // stopping twice is fine
     m.stop();
     CHECK_EQ(m.status(), "off");
     CHECK(s.closes >= 1);
-    // stopping twice is fine
     m.stop();
 }
 
@@ -528,12 +528,12 @@ TEST(ipc_real_client_errors) {
     TempDir td;
     std::string err;
     bool bad = false;
+    // nobody listening
     {
         auto c = makeIpcClientIn(td.path);
         CHECK(!c->connect(CID, err, bad));
         CHECK(contains(err, "Open Discord"));
         CHECK(!bad);
-        // nobody listening
     }
     FakeDiscordApp app(td.path);
     app.mode = FakeDiscordApp::RejectId;
@@ -554,6 +554,7 @@ TEST(ipc_real_client_errors) {
         CHECK_EQ(err, "Invalid activity");
         CHECK(c->alive());
     }
+    // Discord quit
     app.mode = FakeDiscordApp::Normal;
     {
         auto c = makeIpcClientIn(td.path);
@@ -564,7 +565,6 @@ TEST(ipc_real_client_errors) {
         bool no = false;
         CHECK(!c->setActivity(jobj({{"details", "x"}}), err, no));
         CHECK(!no);
-        // Discord quit
     }
 }
 
@@ -582,6 +582,7 @@ TEST(presence_manager_over_real_socket) {
     CHECK(rig::waitFor([&] { return app.count(1) >= 1; }, 2000));
     m.tick(t + 1);
     CHECK_EQ(m.updates(), 1LL);
+    // Discord restarted: it reconnected and sent the card again
     app.dropNow = true;
     CHECK(rig::waitFor(
         [&] {
@@ -595,7 +596,6 @@ TEST(presence_manager_over_real_socket) {
             return m.status() == "connected";
         },
         4000));
-    // Discord restarted: it reconnected and sent the card again
     CHECK_EQ(m.updates(), 2LL);
     app.mode = FakeDiscordApp::Silent;
     Json off = cfgOn();

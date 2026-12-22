@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include "../core/modules.h"
+#include "../core/streamer.h"
 #include "pagekit.h"
 #include "pages.h"
 
@@ -22,7 +23,7 @@ Choices OptionChoices(const std::string& type) {
 }
 
 bool HasPanel(const std::string& id) {
-    return id == "tickets" || id == "verify" || id == "selfroles";
+    return id == "tickets" || id == "verify" || id == "selfroles" || id == "streamer";
 }
 
 // One or more modules on a page
@@ -65,13 +66,14 @@ struct ModulePage : PageBase {
             for (const Json& x : in["categories"].arr())
                 c.push_back({x["id"].asStr(), x["name"].asStr()});
             DPick(dr, id, path, label, c);
-        } else if (f.type == "role") {
+        }
+        // by id: a renamed role keeps working
+        else if (f.type == "role") {
             Choices c{{"", "Pick a role..."}};
             for (const Json& x : in["roles"].arr())
                 if (!x["managed"].asBool())
                     c.push_back({x["id"].asStr(), x["name"].asStr()});
             DPick(dr, id, path, label, c);
-            // by id: a renamed role keeps working
         } else if (startsWith(f.type, "pick:"))
             DPick(dr, id, path, label, OptionChoices(f.type));
         else {
@@ -123,11 +125,11 @@ struct ModulePage : PageBase {
                     }
                     if (ui::Btn((id + ".del" + std::to_string(i)).c_str(), "Remove", Icon::Close,
                                 BtnStyle::Ghost)) {
+                        // the text boxes are filled again from what is left
                         std::vector<Json>& v = dr.At("items").arrMut();
                         v.erase(v.begin() + (long)i);
                         dr.sbuf.clear();
                         dr.nbuf.clear();
-                        // the text boxes are filled again from what is left
                         break;
                     }
                     ui::Gap(4.f);
@@ -164,9 +166,11 @@ struct ModulePage : PageBase {
                 int& ch = panel[m.id];
                 if (ch >= (int)cc.size())
                     ch = 0;
-                ui::Select((id + ".where").c_str(), "Post the button in", ch, names,
-                           std::max(160.f, ui::Avail() - 150.f));
+                ui::Select((id + ".where").c_str(),
+                           m.id == "streamer" ? "Post the card with my links in" : "Post the button in", ch,
+                           names, std::max(100.f, ui::Avail() - 118.f));
                 ImGui::SameLine(0.f, 10.f);
+                ui::Wrap(104.f);
                 ImGui::BeginGroup();
                 ui::Nudge(18.f);
                 if (ui::Btn((id + ".post").c_str(), "Post", Icon::Arrow, BtnStyle::Ghost)) {
@@ -319,6 +323,343 @@ struct TicketsPage : ModulePage {
             }
         }
         ui::CardEnd();
+    }
+};
+
+// Anti-Nuke: the settings, the saved copy, and what was deleted
+struct AntiNukePage : ModulePage {
+    Fetch state;
+    int rev = 0;
+
+    AntiNukePage()
+        : ModulePage(
+              "Anti-Nuke",
+              "If an admin goes rogue or gets hacked: their roles are gone, and your channels come back.",
+              {"antinuke"}) {}
+
+    void Show(App& a) override {
+        ModulePage::Show(a);
+        state.Reset();
+    }
+
+    bool HasExtra() const override { return true; }
+
+    void Extra(App& a, const std::string& gid) override {
+        state.Ensure(
+            a, "guardState", jobj({{"gid", gid}}),
+            gid + "|" + std::to_string(rev) + "|" + std::to_string((long long)(ImGui::GetTime() / 2.0)));
+        const Json& s = state.data();
+        CopyCard(a, gid, s);
+        ui::Gap(14.f);
+        LostCard(a, gid, s);
+        if (s["people"].size()) {
+            ui::Gap(14.f);
+            PeopleCard(a, gid, s["people"]);
+        }
+    }
+
+    void CopyCard(App& a, const std::string& gid, const Json& s) {
+        if (ui::CardBegin("an.copy", "Your saved server",
+                          "Vanguard keeps a copy by itself and refreshes it when the server is quiet.")) {
+            for (const Json& p : s["problems"].arr())
+                ui::Callout(p.asStr(), 2);
+            if (s["saved_at"].asNum() <= 0)
+                ui::Note("Nothing saved yet. Switch Anti-Nuke on and keep the bot online.", col::textMute);
+            else
+                ui::Text(s["channels"].text() + " channels and " + s["roles"].text() + " roles, saved " +
+                         agoText(s["saved_at"].asNum()) + ".");
+            ui::Gap(8.f);
+            if (s["running"].asBool()) {
+                std::string t = s["step"].asStr();
+                if (s["total"].asInt() > 0)
+                    t += ": " + s["done"].text() + " of " + s["total"].text();
+                ui::Callout(t.empty() ? "Rebuilding..." : t, 3);
+                if (ui::Btn("an.stop", "Stop", Icon::Square, BtnStyle::Ghost))
+                    a.Do("guardCancel", jobj({{"gid", gid}}), [this](const Json&) { rev++; });
+            } else if (ui::Btn("an.save", "Save now", Icon::Check, BtnStyle::Ghost))
+                a.Do("guardSave", jobj({{"gid", gid}}), [this](const Json&) { rev++; });
+        }
+        ui::CardEnd();
+    }
+
+    void LostCard(App& a, const std::string& gid, const Json& s) {
+        const std::vector<Json>& rows = s["lost"].arr();
+        if (ui::CardBegin("an.lost", "Deleted channels and roles",
+                          "Click one to put it back, with its messages. The list goes back 30 days.")) {
+            if (rows.empty())
+                ui::Note("Nothing was deleted.", col::textMute);
+            else {
+                ui::ListResult r = ui::List(
+                    "an.rows", (int)rows.size(), 46.f, std::min(300.f, (float)rows.size() * 46.f + 8.f),
+                    [&](int i, ImDrawList* dl, ImVec2 mn, ImVec2 mx, bool) {
+                        const Json& x = rows[(size_t)i];
+                        std::string st = x["state"].asStr(), by = x["by"].asStr();
+                        bool role = x["kind"].asStr() == "role", cat = x["type"].asInt() == 4;
+                        float w = mx.x - mn.x;
+                        ui::Cell(dl, mn, 14.f, w * .36f,
+                                 std::string(role  ? "@"
+                                             : cat ? ""
+                                                   : "#") +
+                                     x["name"].asStr());
+                        ui::Cell(dl, mn, w * .42f, w * .3f, by.empty() ? "unknown" : by, col::textDim);
+                        ui::Cell(dl, mn, w * .74f, w * .25f,
+                                 st == "back"     ? "Is back"
+                                 : st == "failed" ? "Failed"
+                                 : st == "lost"   ? agoText(x["at"].asNum())
+                                                  : "Working...",
+                                 st == "back"     ? col::good
+                                 : st == "failed" ? col::warn
+                                                  : col::textMute);
+                    });
+                if (r.clicked >= 0 && r.clicked < (int)rows.size())
+                    AskOne(a, gid, rows[(size_t)r.clicked]);
+                ui::Gap(8.f);
+                if (s["missing"].asInt() > 0 &&
+                    ui::Btn("an.all", ("Put back all " + s["missing"].text()).c_str(), Icon::Restore)) {
+                    App* ap = &a;
+                    ui::Confirm("Put everything back?",
+                                "Everything on this list that is still missing is made again, also what was "
+                                "deleted on purpose.",
+                                "Put it back", false, [this, ap, gid] { Rebuild(*ap, gid, Json::array()); });
+                }
+            }
+        }
+        ui::CardEnd();
+    }
+
+    void AskOne(App& a, const std::string& gid, const Json& x) {
+        std::string st = x["state"].asStr(), id = x["id"].asStr();
+        if (st != "lost" && st != "failed")
+            return;
+        std::string text = x["error"].asStr();
+        text = text.empty() ? "It is made again with the same settings and permissions."
+                            : "The last try failed: " + text;
+        App* ap = &a;
+        ui::Confirm("Put back " + x["name"].asStr() + "?", text, "Put it back", false,
+                    [this, ap, gid, id] { Rebuild(*ap, gid, jarr({id})); });
+    }
+
+    void Rebuild(App& a, const std::string& gid, const Json& ids) {
+        a.Do("guardRebuild", jobj({{"gid", gid}, {"ids", ids}}), [this](const Json&) { rev++; });
+    }
+
+    void PeopleCard(App& a, const std::string& gid, const Json& people) {
+        if (ui::CardBegin("an.people", "People who lost their roles",
+                          "Was it a mistake? Then give the roles back.")) {
+            for (size_t i = 0; i < people.size() && i < 10; i++) {
+                const Json& x = people.at(i);
+                ui::Text(x["name"].asStr() + " (" + x["roles"].text() + " roles, " +
+                         agoText(x["at"].asNum()) + ")");
+                if (ui::Btn(("an.give" + std::to_string(i)).c_str(), "Give back", Icon::Check,
+                            BtnStyle::Ghost))
+                    a.Do("guardRoles", jobj({{"gid", gid}, {"userId", x["id"]}}),
+                         [this](const Json&) { rev++; });
+                ui::Gap(6.f);
+            }
+        }
+        ui::CardEnd();
+    }
+};
+
+// Staff Levels: the roles, and what every level may do
+struct StaffPage : ModulePage {
+    Fetch about;
+
+    StaffPage()
+        : ModulePage(
+              "Staff Levels",
+              "New staff get the harmless commands. Only the people you trust get kick, ban and the rest.",
+              {"staff"}) {}
+
+    void Show(App& a) override {
+        ModulePage::Show(a);
+        about.Reset();
+    }
+
+    bool HasExtra() const override { return true; }
+
+    void Extra(App& a, const std::string& gid) override {
+        about.Ensure(a, "staffInfo", jobj({{"gid", gid}}),
+                     gid + "|" + std::to_string((long long)(ImGui::GetTime() / 5.0)));
+        const Json& s = about.data();
+        if (ui::CardBegin("sl.levels", "What each level can do",
+                          "Every level also has everything from the levels before it.")) {
+            for (const Json& l : s["levels"].arr()) {
+                std::string name = l["name"].asStr();
+                name[0] = (char)std::toupper((unsigned char)name[0]);
+                std::vector<std::string> cmds;
+                for (const Json& c : l["commands"].arr())
+                    cmds.push_back("/" + c.asStr());
+                ui::Text(name, col::accentHi);
+                ui::Note(join(cmds, "  "), col::textDim);
+                ui::Gap(8.f);
+            }
+        }
+        ui::CardEnd();
+        if (s["leaks"].size() == 0)
+            return;
+        ui::Gap(14.f);
+        if (ui::CardBegin("sl.leaks", "Watch out",
+                          "These roles can still do more by hand, because Discord itself allows it. Take the "
+                          "permission away in Server Settings, Roles; the bot's commands keep working."))
+            for (const Json& x : s["leaks"].arr())
+                ui::Callout(x["role"].asStr() + " can " + x["can"].asStr() + ".", 2);
+        ui::CardEnd();
+    }
+};
+
+// Streamer Mode: the settings + a preview, the Go live button and single links
+struct StreamerPage : ModulePage {
+    Fetch state;
+    int rev = 0, linkCh = 0;
+    // height of the preview in the last frame: its box is drawn before its contents
+    float boxH = 120.f;
+    std::string linkUrl, linkTitle, linkText;
+
+    StreamerPage()
+        : ModulePage(
+              "Streamer Mode",
+              "Tell your server when you go live, and post your links as nice cards instead of bare text.",
+              {"streamer"}) {}
+
+    void Show(App& a) override {
+        ModulePage::Show(a);
+        state.Reset();
+        linkCh = 0;
+    }
+
+    bool HasExtra() const override { return true; }
+
+    void Extra(App& a, const std::string& gid) override {
+        LiveCard(a, gid);
+        ui::Gap(14.f);
+        LinkCard(a, gid);
+        ui::Gap(14.f);
+        if (ui::CardBegin("st.private", "On your own screen"))
+            CfgSwitch(a, "st.hide", "Hide private things while I stream", "options.hide_private", false,
+                      "License keys, the machine ID and folder names are not shown in Vanguard.");
+        ui::CardEnd();
+    }
+
+    void LiveCard(App& a, const std::string& gid) {
+        state.Ensure(
+            a, "streamState", jobj({{"gid", gid}}),
+            gid + "|" + std::to_string(rev) + "|" + std::to_string((long long)(ImGui::GetTime() / 5.0)));
+        const Json& s = state.data();
+        bool live = s["live"].asBool();
+        if (ui::CardBegin("st.live", "Go live", "This is how the post looks in Discord.")) {
+            Draft& dr = d["streamer"];
+            std::string url = streamer::cleanUrl(dr.S("url")), site = streamer::siteOf(url).name;
+            std::string name = dr.S("name").empty() ? "Your streamer" : dr.S("name");
+            std::string title = dr.S("title").empty() ? "Come and watch" : dr.S("title");
+            std::vector<std::string> facts;
+            if (!dr.S("game").empty())
+                facts.push_back("Playing: " + dr.S("game"));
+            if (!site.empty())
+                facts.push_back("Watch on: " + site);
+            bool pic = !dr.S("image").empty() || !streamer::picture(url).empty();
+            Preview(streamer::colourOf(dr.S("colour"), url), name + " is live!", title, dr.S("text"),
+                    join(facts, "     "), pic, dr.S("button"));
+            ui::Gap(10.f);
+            if (live)
+                ui::Callout("You are live since " + ui::When(s["since"].asNum()) + ".", 3);
+            if (ui::Btn("st.golive", live ? "Post again" : "Go live", Icon::Play,
+                        live ? BtnStyle::Ghost : BtnStyle::Primary))
+                GoLive(a, gid);
+            if (live) {
+                ImGui::SameLine(0.f, 10.f);
+                if (ui::Btn("st.end", "Stream ended", Icon::Square))
+                    a.Do("streamEnd", jobj({{"gid", gid}}), [this](const Json&) { rev++; });
+            }
+            Help("Go live also saves your settings. In Discord, /live and /offline do the same.");
+        }
+        ui::CardEnd();
+    }
+
+    void GoLive(App& a, const std::string& gid) {
+        Json c = d["streamer"].v;
+        c["enabled"] = true;
+        App* ap = &a;
+        Query(a, "moduleSet", jobj({{"gid", gid}, {"id", "streamer"}, {"cfg", c}}),
+              [this, ap, gid](const Json& r) {
+                  if (owner == gid)
+                      d["streamer"].Set(r, gid);
+                  ap->Do("streamLive", jobj({{"gid", gid}}), [this](const Json&) { rev++; });
+              });
+    }
+
+    void LinkCard(App& a, const std::string& gid) {
+        if (ui::CardBegin(
+                "st.link", "Post one link",
+                "A new video, a clip, your shop: paste the link and it becomes a card with a button.")) {
+            ui::Input("st.link.url", "Link", linkUrl, "https://youtube.com/watch?v=...");
+            ui::Gap(6.f);
+            ui::Input("st.link.title", "Title", linkTitle, "New video is out!");
+            ui::Gap(6.f);
+            ui::InputMulti("st.link.text", "Text (may stay empty)", linkText, 62.f);
+            ui::Gap(6.f);
+            Choices cc = ChannelChoices(info.data(), "Pick a channel...");
+            std::vector<std::string> names;
+            for (const auto& c : cc)
+                names.push_back(c.second);
+            if (linkCh >= (int)cc.size())
+                linkCh = 0;
+            ui::Select("st.link.where", "Channel", linkCh, names);
+            ui::Gap(8.f);
+            if (ui::Btn("st.link.post", "Post the link", Icon::Arrow)) {
+                if (trim(linkUrl).empty())
+                    Toast("Paste a link first.", false);
+                else if (linkCh <= 0)
+                    Toast("Pick a channel first.", false);
+                else
+                    a.Do("streamLink",
+                         jobj({{"gid", gid},
+                               {"channelId", cc[(size_t)linkCh].first},
+                               {"url", linkUrl},
+                               {"title", linkTitle},
+                               {"text", linkText}}),
+                         [this](const Json&) {
+                             linkUrl.clear();
+                             linkTitle.clear();
+                             linkText.clear();
+                         });
+            }
+        }
+        ui::CardEnd();
+    }
+
+    /// a Discord card, drawn the way Discord shows it
+    void Preview(long long colour, const std::string& head, const std::string& title, const std::string& text,
+                 const std::string& facts, bool pic, const std::string& button) {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        float w = ui::Avail(), in = w - 32.f;
+        ImU32 c = IM_COL32((colour >> 16) & 255, (colour >> 8) & 255, colour & 255, 255);
+        dl->AddRectFilled(p, ImVec2(p.x + w, p.y + boxH), Fade(col::bg), Corner(8.f));
+        dl->AddRectFilled(p, ImVec2(p.x + 4.f, p.y + boxH), Fade(c), Corner(8.f),
+                          ImDrawFlags_RoundCornersLeft);
+        ImGui::SetCursorScreenPos(ImVec2(p.x + 18.f, p.y + 12.f));
+        ImGui::BeginGroup();
+        ui::Text(head, col::textDim, F.small, in);
+        ui::Text(title, col::text, F.mid, in);
+        if (!text.empty())
+            ui::Text(text, col::textDim, nullptr, in);
+        if (!facts.empty())
+            ui::Text(facts, col::textMute, F.small, in);
+        if (pic) {
+            ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + in, a.y + 74.f);
+            dl->AddRectFilled(a, b, Fade(col::card), Corner(6.f));
+            TxtC(dl, F.small, a, b, Fade(col::textMute), "Your picture");
+            ImGui::Dummy(ImVec2(in, 74.f));
+        }
+        ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + TextSz(F.body, button.c_str()).x + 32.f, a.y + 32.f);
+        dl->AddRectFilled(a, b, Fade(col::cardHi), Corner(6.f));
+        TxtC(dl, F.body, a, b, Fade(col::text), button.c_str());
+        ImGui::Dummy(ImVec2(b.x - a.x, 32.f));
+        ImGui::EndGroup();
+        boxH = ImGui::GetItemRectMax().y - p.y + 12.f;
+        ImGui::SetCursorScreenPos(p);
+        ImGui::Dummy(ImVec2(w, boxH));
     }
 };
 
@@ -526,7 +867,7 @@ struct InsightsPage : PageBase {
                       bh = (h - 18.f) * (float)v[i]["n"].asInt() / (float)top;
                 if (v[i]["n"].asInt() > 0)
                     dl->AddRectFilled(ImVec2(x, p.y + h - std::max(3.f, bh)), ImVec2(x + bw, p.y + h),
-                                      Fade(col::accent), 4.f, ImDrawFlags_RoundCornersTop);
+                                      Fade(col::accent), Corner(4.f), ImDrawFlags_RoundCornersTop);
                 if (v[i]["n"].asInt() == top && top > 0 && v[i]["n"].asInt() > 0)
                     TxtC(dl, F.small, ImVec2(x0 - 10.f, p.y + h - bh - 18.f),
                          ImVec2(x0 + step + 10.f, p.y + h - bh), Fade(col::text), v[i]["n"].text().c_str());
@@ -600,7 +941,6 @@ struct InsightsPage : PageBase {
     }
 };
 
-// namespace
 }  // namespace
 
 std::unique_ptr<PageBase> MakeModulePage(Page p) {
@@ -613,9 +953,9 @@ std::unique_ptr<PageBase> MakeModulePage(Page p) {
                         "A diary of your server: what was deleted, edited, renamed or changed, and by whom.",
                         {"eventlog"});
         case Page::AntiNuke:
-            return page("Anti-Nuke",
-                        "If a moderator's account is hacked, this stops it from emptying your server.",
-                        {"antinuke"});
+            return std::unique_ptr<PageBase>(new AntiNukePage());
+        case Page::Staff:
+            return std::unique_ptr<PageBase>(new StaffPage());
         case Page::Tickets:
             return std::unique_ptr<PageBase>(new TicketsPage());
         case Page::Reports:
@@ -635,6 +975,8 @@ std::unique_ptr<PageBase> MakeModulePage(Page p) {
         case Page::Names:
             return page("Names & Watchlist", "Keep nicknames decent and keep an eye on certain people.",
                         {"names", "watch"});
+        case Page::Streamer:
+            return std::unique_ptr<PageBase>(new StreamerPage());
         case Page::Bulk:
             return std::unique_ptr<PageBase>(new BulkPage());
         case Page::Insights:
@@ -643,6 +985,4 @@ std::unique_ptr<PageBase> MakeModulePage(Page p) {
             return nullptr;
     }
 }
-
-// namespace vg
 }  // namespace vg

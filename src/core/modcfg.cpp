@@ -351,8 +351,5 @@ std::string csvCell(const std::string& vIn) {
     return "\"" + replaceAll(v, "\"", "\"\"") + "\"";
 }
 
-// namespace mod
 }  // namespace mod
-
-// namespace vg
 }  // namespace vg

@@ -123,8 +123,6 @@ Json strsJ(const std::vector<std::string>& v) {
         a.push(s);
     return a;
 }
-
-// namespace
 }  // namespace
 
 void Impl::addOwner(ActionTable& t) {
@@ -193,9 +191,9 @@ void Impl::addOwner(ActionTable& t) {
                 throw UserError(
                     "That key doesn't belong to this copy of Vanguard, so nothing it signs would be accepted. Try the vanguard_private_key.txt from your newest owner_tools folder.");
         }
-        // an old file next to the exe wins over a new one in the data folder, so
+        // an old file next to the exe wins over a new one in the data folder, so update the one that is
+        // already there
         std::string dir = im.home;
-        // update the one that is already there
         std::string exeDir = im.c.platform().exeDir;
         if (!exeDir.empty() && fileExists(pathJoin(exeDir, owner::kOwnerFile)))
             dir = exeDir;
@@ -262,10 +260,10 @@ void Impl::addOwner(ActionTable& t) {
         Json r = im.kit()->postBroadcast(pstr(p, "title", 200), pstr(p, "body", 4000),
                                          pstr(p, "kind", 20).empty() ? "info" : pstr(p, "kind", 20));
         im.ownerSay("Broadcast sent.");
+        // the owner sees it in their own inbox right away
         try {
             im.poll(false);
         } catch (...) {
-            // the owner sees it in their own inbox right away
         }
         return r;
     };
@@ -307,5 +305,4 @@ void Impl::addOwner(ActionTable& t) {
     };
 }
 
-// namespace vg
 }  // namespace vg

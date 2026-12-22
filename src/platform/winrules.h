@@ -37,8 +37,5 @@ std::string redirectMethod(int status, const std::string& method);
 /// a header value cannot carry line breaks (that would let a value smuggle in another header)
 std::string cleanHeaderValue(const std::string& v);
 
-// namespace winrules
 }  // namespace winrules
-
-// namespace vg
 }  // namespace vg

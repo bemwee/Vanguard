@@ -67,7 +67,9 @@ void Store::loadAll() {
             if (r.has("patch")) {
                 patchLines_++;
                 auto it = msgs_.find(id);
-                if (it != msgs_.end())
+                if (it != msgs_.end() && r["patch"].asStr() == "gone")
+                    msgs_.erase(it);
+                else if (it != msgs_.end())
                     it->second["deleted"] = true;
             } else if (!id.empty())
                 msgs_[id] = r;
@@ -132,6 +134,51 @@ void Store::setGs(const std::string& gid, const std::string& key, const Json& va
     if (!settings_[gid].isObj())
         settings_[gid] = Json::object();
     settings_[gid][key] = value;
+    saveSettings();
+}
+
+/// ids also hide inside text ("<#123>") and in the names of keys, so every whole number is looked at
+static std::string swapped(const std::string& s, const std::map<std::string, std::string>& ids) {
+    std::string out;
+    for (size_t i = 0; i < s.size();) {
+        size_t j = i;
+        while (j < s.size() && s[j] >= '0' && s[j] <= '9')
+            j++;
+        if (j == i) {
+            out += s[i++];
+            continue;
+        }
+        std::string n = s.substr(i, j - i);
+        auto it = ids.find(n);
+        out += it == ids.end() ? n : it->second;
+        i = j;
+    }
+    return out;
+}
+
+static Json swapped(const Json& v, const std::map<std::string, std::string>& ids) {
+    if (v.isStr())
+        return swapped(v.asStr(), ids);
+    if (v.isArr()) {
+        Json a = Json::array();
+        for (const Json& x : v.arr())
+            a.push(swapped(x, ids));
+        return a;
+    }
+    if (v.isObj()) {
+        Json o = Json::object();
+        for (size_t i = 0; i < v.keys().size(); i++)
+            o[swapped(v.keys()[i], ids)] = swapped(v.values()[i], ids);
+        return o;
+    }
+    return v;
+}
+
+void Store::swapIds(const std::string& gid, const std::map<std::string, std::string>& ids) {
+    std::lock_guard<std::mutex> l(mu_);
+    if (!settings_.has(gid))
+        return;
+    settings_[gid] = swapped(settings_[gid], ids);
     saveSettings();
 }
 
@@ -329,6 +376,7 @@ void Store::saveMessage(const Json& r) {
                      {"author_id", r["author_id"].text()},
                      {"author", r["author"].asStr()},
                      {"author_display", r["author_display"].asStr()},
+                     {"avatar", r["avatar"].asStr()},
                      {"is_bot", r["is_bot"].asBool()},
                      {"ts", r["ts"].asStr()},
                      {"content", r["content"].asStr()},
@@ -336,8 +384,8 @@ void Store::saveMessage(const Json& r) {
                      {"deleted", false},
                      {"edited", false}});
     auto it = msgs_.find(id);
+    // a link preview arriving is not an edit
     if (it != msgs_.end()) {
-        // a link preview arriving is not an edit
         if (r["edited"].asBool() || it->second["content"].asStr() != row["content"].asStr())
             it->second["edited"] = true;
         it->second["content"] = row["content"];
@@ -370,6 +418,34 @@ void Store::markDeleted(const std::string& id) {
         return;
     it->second["deleted"] = true;
     patchLine(jobj({{"id", id}, {"patch", "deleted"}}));
+}
+
+void Store::moveMessages(const std::string& from, const std::string& to) {
+    std::lock_guard<std::mutex> l(mu_);
+    std::string lines;
+    for (auto& kv : msgs_)
+        if (kv.second["channel_id"].asStr() == from) {
+            kv.second["channel_id"] = to;
+            lines += kv.second.dump() + "\n";
+        }
+    if (!lines.empty())
+        appendFile(file("messages.jsonl"), lines);
+}
+
+void Store::repostMessage(const std::string& id, const std::string& newId, const std::string& cid,
+                          const Json& media) {
+    std::lock_guard<std::mutex> l(mu_);
+    auto it = msgs_.find(id);
+    if (it == msgs_.end() || newId.empty() || newId == id)
+        return;
+    Json row = it->second;
+    row["id"] = newId;
+    row["channel_id"] = cid;
+    row["media"] = media;
+    msgs_.erase(it);
+    msgs_[newId] = row;
+    appendFile(file("messages.jsonl"), row.dump() + "\n");
+    patchLine(jobj({{"id", id}, {"patch", "gone"}}));
 }
 
 Json Store::getMessage(const std::string& id) const {
@@ -525,5 +601,4 @@ std::string Store::backupTo(const std::string& dest) {
     return dest;
 }
 
-// namespace vg
 }  // namespace vg

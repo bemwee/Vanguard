@@ -56,9 +56,9 @@ TEST(ui_bots_add_rename_use_remove) {
     u.idle();
     u.idle();
     u.secs(0.3);
+    // the one in use has no "Use" button
     CHECK(u.has("bots.1.rename"));
     CHECK(u.has("bots.1.use"));
-    // the one in use has no "Use" button
     CHECK(!u.has("bots.0.use"));
     u.click("bots.1.rename");
     u.idle();
@@ -78,8 +78,8 @@ TEST(ui_bots_add_rename_use_remove) {
     u.idle();
     u.idle();
     u.secs(0.3);
-    CHECK(u.has("bots.0.use"));
     // now the other one is in use
+    CHECK(u.has("bots.0.use"));
     CHECK(!u.has("bots.1.use"));
     u.click("bots.0.remove");
     u.idle();
@@ -95,9 +95,9 @@ TEST(ui_bots_add_rename_use_remove) {
     CHECK(u.has("bots.0.rename"));
     CHECK_EQ(u.r.call("bots")["bots"].size(), 1u);
     CHECK_EQ(u.r.call("bots")["bots"].at(0)["name"].asStr(), "Backup bot");
+    // never written in the clear
     std::string raw;
     readFile(pathJoin(u.r.home(), "bots.json"), raw);
-    // never written in the clear
     CHECK(raw.find(u.r.d.botToken) == std::string::npos);
 }
 
@@ -120,11 +120,11 @@ TEST(ui_profile_edit_name_about_and_picture) {
     u.secs(0.3);
     CHECK_EQ(u.r.d.botProfile["username"].asStr(), "Guardian");
     CHECK_EQ(u.r.d.appProfile["description"].asStr(), "I keep watch.");
+    // Discord's own rule, explained
     u.type("pf.name", "x");
     u.click("pf.save");
     u.idle();
     u.idle();
-    // Discord's own rule, explained
     CHECK(u.seen("2 to 32"));
     // a picture: not a picture first, then a real PNG
     std::string txt = u.r.home() + "/not_a_picture.png";
@@ -154,8 +154,8 @@ TEST(ui_profile_edit_name_about_and_picture) {
     u.idle();
     u.idle();
     u.secs(0.3);
-    CHECK(u.r.d.botProfile["avatar"].isStr());
     // sent, and the choice is forgotten
+    CHECK(u.r.d.botProfile["avatar"].isStr());
     CHECK(!u.has("pf.forget"));
 }
 
@@ -228,8 +228,8 @@ TEST(ui_presence_status_and_rich_presence) {
     u.click("pr.saverich");
     u.idle();
     u.idle();
-    CHECK(u.r.call("rich")["cfg"]["privacy"].asBool());
     // the preset keeps the ID
+    CHECK(u.r.call("rich")["cfg"]["privacy"].asBool());
     CHECK_EQ(u.r.call("rich")["cfg"]["client_id"].asStr(), "123456789012345678");
     u.click("pr.var.{version}");
     CHECK_EQ(clip2(), "{version}");
@@ -258,8 +258,8 @@ TEST(ui_modules_overview_opens_each_module) {
     CHECK(u.seen("Not available"));
     CHECK(u.has("md.moderation"));
     CHECK(u.has("md.music"));
-    u.click("md.music");
     // music isn't there: nothing happens
+    u.click("md.music");
     CHECK_EQ(std::string(PageKey(u.page())), "modules");
 
     struct T {
@@ -304,12 +304,26 @@ TEST(ui_customize_theme_motion_and_reset) {
     u.idle();
     u.idle();
     CHECK_EQ(u.st()["cfg"]["ui"]["theme"].asStr(), other);
+    // every swatch is reachable and works
     for (int i = 0; i < n; i++) {
         u.click(std::string("cz.theme.") + ts[i].key);
         u.idle();
         CHECK_EQ(u.st()["cfg"]["ui"]["theme"].asStr(), std::string(ts[i].key));
-        // every swatch is reachable and works
     }
+    // shapes
+    CHECK_EQ(Corner(10.f), 10.f);
+    u.click("cz.shape:Square");
+    u.idle();
+    CHECK_EQ(u.st()["cfg"]["ui"]["shape"].asStr(), "square");
+    CHECK_EQ(Corner(10.f), 0.f);
+    CHECK_EQ(ImGui::GetStyle().FrameRounding, 0.f);
+    u.click("cz.shape:Round");
+    u.idle();
+    CHECK(Corner(10.f) > 10.f);
+    // a theme keeps the shape
+    u.click("cz.theme.gold");
+    u.idle();
+    CHECK(ImGui::GetStyle().FrameRounding > 8.f);
     u.click("cz.motion");
     u.idle();
     u.secs(1.2);
@@ -319,5 +333,23 @@ TEST(ui_customize_theme_motion_and_reset) {
     u.idle();
     u.secs(1.2);
     CHECK_EQ(u.st()["cfg"]["ui"]["theme"].asStr(), "crimson");
+    CHECK_EQ(u.st()["cfg"]["ui"]["shape"].asStr(), "classic");
+    CHECK_EQ(Corner(10.f), 10.f);
     CHECK(u.st()["cfg"]["ui"]["motion"].asBool());
+}
+
+TEST(ui_text_on_a_theme_can_be_read) {
+    int n = 0;
+    const ThemeDef* t = Themes(&n);
+    auto light = [](ImU32 c) {
+        return ((c >> IM_COL32_R_SHIFT) & 255) * 0.299f + ((c >> IM_COL32_G_SHIFT) & 255) * 0.587f +
+               ((c >> IM_COL32_B_SHIFT) & 255) * 0.114f;
+    };
+    std::set<std::string> keys;
+    for (int i = 0; i < n; i++) {
+        keys.insert(t[i].key);
+        CHECK(std::fabs(light(TextOn(t[i].accent)) - light(t[i].accent)) > 95.f);
+        CHECK(light(t[i].card) < 40.f);
+    }
+    CHECK_EQ(keys.size(), (size_t)n);
 }

@@ -80,5 +80,4 @@ private:
 
 const Json& configDefaults();
 
-// namespace vg
 }  // namespace vg

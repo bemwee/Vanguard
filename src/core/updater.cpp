@@ -170,5 +170,4 @@ void Updater::cleanup(const std::string& exePath) {
     removeFile(oldPath(exePath));
 }
 
-// namespace vg
 }  // namespace vg

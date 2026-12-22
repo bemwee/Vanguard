@@ -77,9 +77,8 @@ std::string rawMachineInfo() {
 
 std::string machineId() {
     std::string raw = rawMachineInfo();
-    // nothing readable (very rare): keep one random id per install, so it still stays the
+    // nothing readable (very rare): keep one random id per install, so it still stays the same
     if (raw.empty()) {
-        // same
         std::string file = pathJoin(dataDir(), "machine.id"), saved;
         if (!readFile(file, saved) || trim(saved).size() < 16) {
             saved = randomHex(16);
@@ -91,5 +90,4 @@ std::string machineId() {
     return machineIdFrom(raw);
 }
 
-// namespace vg
 }  // namespace vg

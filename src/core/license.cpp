@@ -196,8 +196,5 @@ bool verifyFile(const std::string& data, const std::string& sig, const std::stri
     return ed25519Verify(data, sig, pub);
 }
 
-// namespace license
 }  // namespace license
-
-// namespace vg
 }  // namespace vg

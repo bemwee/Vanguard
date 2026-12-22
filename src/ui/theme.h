@@ -1,4 +1,4 @@
-// theme.h - the crimson look.
+// theme.h - colours, corner shapes and fonts.
 #pragma once
 #include "imgui.h"
 
@@ -20,7 +20,6 @@ inline ImU32 textMute = IM_COL32(112, 94, 100, 255);
 inline ImU32 good = IM_COL32(76, 207, 138, 255);
 inline ImU32 warn = IM_COL32(240, 185, 70, 255);
 inline ImU32 info = IM_COL32(94, 162, 255, 255);
-// namespace col
 }  // namespace col
 
 struct ThemeDef {
@@ -31,9 +30,23 @@ struct ThemeDef {
 
 // the colour themes on the Customize page
 const ThemeDef* Themes(int* count);
-// sets the colours (call between frames) and rebuilds the ImGui style;
+// sets the colours (call between frames) and rebuilds the ImGui style; false for an unknown key
 bool ApplyTheme(const char* key);
-// false for an unknown key
+
+struct ShapeDef {
+    const char* key;
+    const char* name;
+    // how much rounder than the classic look; 0 = square
+    float round;
+};
+
+// the corner shapes on the Customize page
+const ShapeDef* Shapes(int* count);
+bool ApplyShape(const char* key);
+/// a corner radius in the chosen shape (r = the classic one)
+float Corner(float r);
+/// black or white, whichever can be read on this colour
+ImU32 TextOn(ImU32 fill);
 
 struct Fonts {
     // 16
@@ -55,5 +68,4 @@ void LoadFonts(float scale = 1.f);
 // global ImGui style + colours
 void ApplyStyle();
 
-// namespace vg
 }  // namespace vg

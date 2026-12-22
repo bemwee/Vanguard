@@ -28,9 +28,9 @@ struct ModDef {
     std::vector<ModField> item;
     // "reply", "message" ...
     std::string itemName;
-    // the setting that must be filled in before it can be switched on ("" = none, "items"
+    // the setting that must be filled in before it can be switched on ("" = none, "items" = at least one
+    // entry)
     std::string needs;
-    // = at least one entry)
     size_t maxItems = 25;
 };
 
@@ -46,10 +46,8 @@ std::string missing(const std::string& id, const Json& cfg);
 bool riskyRole(uint64_t perms);
 // the id a message sent at this moment would have
 std::string snowflakeAt(double sec);
-// the name without the characters people use to jump to the
+// the name without the characters people use to jump to the top of the member list
 std::string dehoist(const std::string& name);
-// top of the member list
-// namespace modules
 }  // namespace modules
 
 class Modules {
@@ -66,10 +64,8 @@ public:
     // a message Auto Moderation let through
     void onMessage(const Json& m);
 
-    void leaving(const std::string& gid, const Json& member) {
-        keepRoles(gid, member);
-        // just before the bot removes someone itself
-    }
+    // just before the bot removes someone itself
+    void leaving(const std::string& gid, const Json& member) { keepRoles(gid, member); }
 
     // before = the archived row
     void onEdit(const Json& before, const Json& m);
@@ -78,9 +74,23 @@ public:
 
     // Buttons ("vg:...") - returns the private answer
     std::string button(const Json& it, const std::string& customId);
-    // tickets, verify, selfroles
+    // tickets, verify, selfroles, streamer (the links)
     Json postPanel(const std::string& gid, const std::string& id, const std::string& channelId,
                    const std::string& by);
+
+    // Streamer Mode (streamer.cpp)
+    Json live(const std::string& gid) const;
+    // empty title / game = the saved ones
+    Json goLive(const std::string& gid, const std::string& title, const std::string& game,
+                const std::string& by);
+    Json endLive(const std::string& gid, const std::string& by);
+    // the message with all saved links
+    Json streamLinks(const std::string& gid) const;
+    Json postLink(const std::string& gid, const std::string& channelId, const std::string& url,
+                  const std::string& title, const std::string& text, const std::string& by);
+
+    /// deletes one of the bot's own short-lived messages now (or later, see tick)
+    void dropMessage(const std::string& channelId, const std::string& messageId);
 
     // Things people ask for
     std::string report(const std::string& gid, const Json& reporter, const Json& target,
@@ -109,7 +119,20 @@ public:
     Json insights(const std::string& gid, long long days) const;
     /// one more destructive thing done by this person (from the audit log or a Vanguard command). Trips the
     /// anti-nuke when there are too many.
-    void countDestructive(const std::string& gid, const std::string& uid, const std::string& kind);
+    void countDestructive(const std::string& gid, const std::string& uid, const std::string& kind,
+                          long long times = 1);
+
+    // tests: as if this many seconds had passed for the counters above
+    void ageCounters(double seconds) {
+        std::lock_guard<std::mutex> l(mu_);
+        for (auto& kv : nuke_)
+            for (double& t : kv.second)
+                t -= seconds;
+    }
+
+    /// a card for the alert channel (or the mod-log), and a DM to the owner when there is one
+    void alarm(const std::string& gid, const Json& card, const std::string& dm);
+    void channelBack(const std::string& gid, const std::string& channelId);
 
 private:
     void queueCard(const std::string& channelId, const Json& embed);
@@ -117,7 +140,13 @@ private:
                   const std::vector<std::pair<std::string, std::string>>& fields,
                   const std::string& inChannel = "");
     void flushCards();
-    void tripped(const std::string& gid, const std::string& uid, const std::string& kind, long long n);
+    // the owner, the bot itself and the trusted list
+    bool trusted(const std::string& gid, const std::string& uid) const;
+    void tripped(const std::string& gid, const std::string& uid, const std::string& what);
+    // takes every role the bot can reach; returns what is left to say about it
+    std::string strip(const std::string& gid, const Json& member, const std::string& why, bool& stopped);
+    void auditEntry(const std::string& gid, const Json& d);
+    void rememberPanel(const std::string& gid, const std::string& id, const std::string& channelId);
     void checkName(const std::string& gid, const Json& member);
     void keepRoles(const std::string& gid, const Json& old);
     void giveRolesBack(const std::string& gid, const std::string& uid);
@@ -127,24 +156,34 @@ private:
     void runSchedule(const std::string& gid);
     void runSticky(const std::string& gid);
     void runClean(const std::string& gid);
+    void finishLive(const std::string& gid, const Json& cfg, const Json& live);
+    // "!help" from the staff: true = it was one
+    bool helpAsked(const Json& m);
     // true = go ahead
     bool cooldown(const std::string& key, double seconds, size_t allowed = 1);
     Engine& e_;
     // everything below
     mutable std::mutex mu_;
     // one ticket / one state change at a time
-    std::mutex ticketMu_, stateMu_;
+    std::mutex ticketMu_, stateMu_, liveMu_;
     // channel -> log cards waiting to be sent together
     std::map<std::string, std::vector<Json>> queue_;
     std::map<std::string, std::vector<double>> nuke_, cool_;
     // "gid:uid" -> voice channel
     std::map<std::string, std::string> voice_;
-    std::map<std::string, bool> stickyDirty_;
     // wait_: not again before this time
+    std::map<std::string, bool> stickyDirty_;
     std::map<std::string, double> wait_;
+
+    // the bot's own messages that go away by themselves
+    struct Drop {
+        std::string channel, message;
+        double at;
+    };
+
+    std::vector<Drop> drops_;
     // channel -> the last deleted message
     std::map<std::string, Json> sniped_;
 };
 
-// namespace vg
 }  // namespace vg

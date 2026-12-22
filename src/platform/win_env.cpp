@@ -29,8 +29,5 @@ std::string envVarWin(const char* name) {
     return winplat::toUtf8(std::wstring(buf.data(), got));
 }
 
-// namespace vg
 }  // namespace vg
-
-// _WIN32
-#endif
+#endif  // _WIN32

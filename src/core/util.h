@@ -118,5 +118,4 @@ std::string csvSafe(const std::string& v);
 // quoted as needed, ends with \r\n
 std::string csvLine(const std::vector<std::string>& cells);
 
-// namespace vg
 }  // namespace vg

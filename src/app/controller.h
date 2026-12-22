@@ -18,6 +18,7 @@
 #include <thread>
 #include <vector>
 #include "../core/version.h"
+#include "accounts.h"
 #include "../core/bot.h"
 #include "../core/config.h"
 #include "../core/license.h"
@@ -45,6 +46,8 @@ struct Platform {
     std::function<std::string(const std::string& title, const std::string& name)> saveFile;
     // starts the program again (the caller then closes the window)
     std::function<bool(const std::string& exePath)> restart;
+    /// a PNG / JPEG / WebP file's contents -> size x size pixels, 4 bytes each (red, green, blue, alpha)
+    std::function<bool(const std::string& file, int size, std::string& pixels)> decodeImage;
 };
 
 struct ControllerOptions {
@@ -59,6 +62,9 @@ struct ControllerOptions {
     // background polling (news, bans, updates); false in tests
     bool threads = true;
     double pollSeconds = 120;
+    SignInIds signIn = builtInIds();
+    // offer "Continue with Discord / Google" when the program starts
+    bool askSignIn = false;
     // "" = %APPDATA%\Vanguard\activations.json on Windows
     std::string legacyActivations;
     std::string githubApi = "https://api.github.com", rawBase = "https://raw.githubusercontent.com";
@@ -149,5 +155,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-// namespace vg
 }  // namespace vg

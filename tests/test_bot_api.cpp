@@ -37,8 +37,8 @@ TEST(botapi_names_and_unknown_action) {
     char k = ' ';
     CHECK_EQ(fail(r, "definitelyNot", Json::object(), &k), "Unknown action.");
     CHECK_EQ(k, 'U');
-    CHECK(call(r, "status", Json())["gateway"].isStr());
     // a page that sends rubbish still gets an answer
+    CHECK(call(r, "status", Json())["gateway"].isStr());
     CHECK(call(r, "status", Json("junk"))["gateway"].isStr());
     char k2 = ' ';
     CHECK(contains(fail(r, "guildInfo", jobj({{"gid", "abc"}}), &k2), "Pick a server first"));
@@ -58,22 +58,22 @@ TEST(botapi_status_guilds_and_info) {
     CHECK_EQ(gl.size(), (size_t)1);
     CHECK_EQ(gl.at(0)["id"].asStr(), "1");
     CHECK_EQ(gl.at(0)["name"].asStr(), "Test Server");
+    // only text channels
     Json info = call(r, "guildInfo", jobj({{"gid", "1"}}));
     CHECK_EQ(info["name"].asStr(), "Test Server");
     CHECK_EQ(info["text"].size(), (size_t)2);
-    // only text channels
     CHECK_EQ(info["text"].at(0)["name"].asStr(), "general");
+    // highest first, no @everyone
     CHECK_EQ(info["roles"].at(0)["name"].asStr(), "Boss");
     size_t n = info["roles"].size();
     CHECK_EQ(n, (size_t)5);
-    // highest first, no @everyone
     for (const Json& x : info["roles"].arr())
         CHECK(x["name"].asStr() != "@everyone");
     CHECK(!info["automod"].asBool());
     CHECK(!info["raid"]["on"].asBool());
+    // a server the bot isn't in
     char k = ' ';
     CHECK(!fail(r, "guildInfo", jobj({{"gid", "777"}}), &k).empty());
-    // a server the bot isn't in
     CHECK_EQ(k, 'A');
     Rig noTok;
     noTok.cfg.secretSet("bot_token", "");
@@ -125,10 +125,10 @@ TEST(botapi_act_every_kind) {
     CHECK_EQ(e.store.getCase("1", 1)["source"].asStr(), "panel");
     CHECK_EQ(e.store.getCase("1", 1)["moderator"].asStr(), "Panel");
     CHECK(!r.dmsTo("21").empty());
+    // by name, DM switched off
     Json noDm = G({{"kind", "warn"}, {"user", "alice"}, {"reason", "again"}, {"dm", false}});
     size_t dms = r.dmsTo("21").size();
     call(r, "act", noDm);
-    // by name, DM switched off
     CHECK_EQ(r.dmsTo("21").size(), dms);
     CHECK(contains(
         call(r, "act", G({{"kind", "timeout"}, {"user", "<@22>"}, {"duration", "10m"}}))["text"].asStr(),
@@ -182,8 +182,8 @@ TEST(botapi_act_every_kind) {
     CHECK_EQ(k, 'U');
     CHECK(contains(fail(r, "act", G({{"kind", "warn"}})), "Type or paste the person"));
     CHECK(contains(fail(r, "act", G({{"kind", "warn"}, {"user", "nobody-by-that-name"}})), "couldn't find"));
-    CHECK(contains(fail(r, "act", G({{"kind", "kick"}, {"uid", "23"}})), "My role must be higher"));
     // the owner and higher members are safe
+    CHECK(contains(fail(r, "act", G({{"kind", "kick"}, {"uid", "23"}})), "My role must be higher"));
     CHECK(contains(fail(r, "act", G({{"kind", "ban"}, {"uid", "10"}})), "owner"));
     Json info = call(r, "lookup", G({{"user", "@Owner"}}));
     CHECK_EQ(info["id"].asStr(), "10");
@@ -238,8 +238,8 @@ TEST(botapi_purge_lock_slowmode_raid_templates) {
         call(r, "setTemplates", jobj({{"gid", "1"}, {"list", jarr({"  First reason ", "", "Second"})}}));
     CHECK_EQ(saved.size(), (size_t)2);
     CHECK_EQ(call(r, "templates", jobj({{"gid", "1"}})).at(0).asStr(), "First reason");
-    call(r, "setTemplates", jobj({{"gid", "1"}, {"list", Json::array()}}));
     // empty = defaults again
+    call(r, "setTemplates", jobj({{"gid", "1"}, {"list", Json::array()}}));
     CHECK_EQ(call(r, "templates", jobj({{"gid", "1"}})).size(), (size_t)8);
 }
 
@@ -249,10 +249,10 @@ TEST(botapi_cases) {
     call(r, "act", G({{"kind", "warn"}, {"uid", "21"}, {"reason", "first, with \"quotes\""}}));
     call(r, "act", G({{"kind", "warn"}, {"uid", "22"}, {"reason", "second"}}));
     call(r, "act", G({{"kind", "timeout"}, {"uid", "21"}, {"duration", "1h"}}));
+    // newest first
     Json all = call(r, "cases", jobj({{"gid", "1"}}));
     CHECK_EQ(all["rows"].size(), (size_t)3);
     CHECK_EQ(all["total"].asInt(), 3LL);
-    // newest first
     CHECK_EQ(all["rows"].at(0)["case_no"].asInt(), 3LL);
     CHECK_EQ(call(r, "cases", jobj({{"gid", "1"}, {"userId", "21"}}))["rows"].size(), (size_t)2);
     CHECK_EQ(call(r, "cases", jobj({{"gid", "1"}, {"action", "timeout"}}))["rows"].size(), (size_t)1);
@@ -274,12 +274,12 @@ TEST(botapi_cases) {
     CHECK(startsWith(c,
                      "\xEF\xBB\xBF"
                      "case,time,action,user_id,user,moderator,reason,expires,status,source\r\n"));
+    // spreadsheet formulas are defused size_t lines = 0; for (char ch : c) { if (ch == '\n') { lines++; } }
+    // CHECK_EQ(lines, (size_t)4);
     CHECK(contains(c, "\"first, with \"\"quotes\"\"\""));
     CHECK(contains(c, "\"alice\",\"Panel\","));
     CHECK(contains(c, "\"'=HYPERLINK("));
-    // spreadsheet formulas are defused size_t lines = 0; for (char ch :
     CHECK(!contains(c, ",\"=HYPERLINK"));
-    // c) { if (ch == '\n') { lines++; } } CHECK_EQ(lines, (size_t)4);
     // oldest first in the file
     CHECK(c.find("\r\n\"1\",") < c.find("\r\n\"2\","));
 }
@@ -339,10 +339,10 @@ TEST(botapi_setup_automod_and_buttons) {
     auto ps = r.sentTo("101");
     CHECK_EQ(ps.size(), (size_t)1);
     CHECK_EQ(ps[0]["components"].size(), (size_t)3);
+    // saving the roles didn't lose the posted message
     Json b2 = call(r, "buttons", jobj({{"gid", "1"}}));
     CHECK_EQ(b2["channel"].asStr(), "101");
     CHECK_EQ(b2["message"].asStr(), pb["message_id"].asStr());
-    // saving the roles didn't lose the posted message
     CHECK_EQ(b2["roles"].asStr(), "Helper, Trainee");
     CHECK(
         contains(fail(r, "postButtons", jobj({{"gid", "1"}, {"channelId", "102"}})), "Pick a text channel"));
@@ -353,7 +353,7 @@ TEST(botapi_slash_command_actions) {
     Rig r;
     Engine& e = r.E();
     Json list = call(r, "commandList");
-    CHECK_EQ(list.size(), (size_t)45);
+    CHECK_EQ(list.size(), (size_t)49);
     bool warn = false;
     for (const Json& c : list.arr())
         if (c["name"].asStr() == "warn") {
@@ -364,11 +364,11 @@ TEST(botapi_slash_command_actions) {
     CHECK(warn);
     Json res = call(r, "registerCommands");
     CHECK(res["ok"].asBool());
-    CHECK_EQ(res["count"].asInt(), 45LL);
-    CHECK_EQ(r.d.commandsRegistered.size(), (size_t)47);
+    CHECK_EQ(res["count"].asInt(), 49LL);
+    CHECK_EQ(r.d.commandsRegistered.size(), (size_t)51);
     CHECK_EQ(e.cache.appId(), "111222333444555666");
-    CHECK(call(r, "registerCommands")["ok"].asBool());
     // pressing the button always sends
+    CHECK(call(r, "registerCommands")["ok"].asBool());
     CHECK_EQ(r.d.count("PUT /applications/111222333444555666/commands"), 2);
     r.d.failContains = "PUT /applications";
     CHECK(contains(fail(r, "registerCommands", Json::object()), "didn't accept"));
@@ -376,9 +376,9 @@ TEST(botapi_slash_command_actions) {
 }
 
 TEST(botapi_chat) {
+    // #modlog hidden from @everyone ... but the bot is admin
     Rig r;
     Engine& e = r.E();
-    // #modlog hidden from @everyone ... but the bot is admin
     r.d.guilds["1"].channels[1]["permission_overwrites"] =
         jarr({jobj({{"id", "1"}, {"type", 0}, {"allow", "0"}, {"deny", "1024"}})});
     Json cc = call(r, "chatChannels", jobj({{"gid", "1"}}));
@@ -456,11 +456,11 @@ TEST(botapi_channels) {
 }
 
 TEST(botapi_members_bans_and_logs) {
+    // sorted by name
     Rig r;
     Json ml = call(r, "memberList", jobj({{"gid", "1"}}));
     CHECK_EQ(ml["total"].asInt(), 6LL);
     CHECK_EQ(ml["rows"].size(), (size_t)6);
-    // sorted by name
     CHECK_EQ(ml["rows"].at(0)["name"].asStr(), "alice");
     Json row;
     for (const Json& x : ml["rows"].arr())
@@ -507,10 +507,10 @@ TEST(botapi_database) {
     CHECK(st["archive"].asBool());
     CHECK(st["size"].asInt() >= 0);
     CHECK(!st["file"].asStr().empty());
+    // archive off: nothing new is saved
     CHECK(!call(r, "dbArchive", jobj({{"on", false}})).asBool());
     e.dispatch("MESSAGE_CREATE", r.msg("21", "three"));
     CHECK_EQ(call(r, "dbStats", Json::object())["messages"].asInt(), 2LL);
-    // archive off: nothing new is saved
     CHECK(call(r, "dbArchive", jobj({{"on", true}})).asBool());
     CHECK(!call(r, "feed", jobj({{"gid", "1"}}))["rows"].isNull());
     CHECK_EQ(call(r, "dbDeleteOld", jobj({{"days", 30}}))["deleted"].asInt(), 0LL);
@@ -591,11 +591,11 @@ TEST(botapi_rich_presence) {
     CHECK(contains(pv["payload"]["state"].asStr(), "RestoreBot"));
     CHECK(call(r, "richPreview", jobj({{"cfg", cfg}, {"frame", 1}}))["payload"]["details"].asStr().size() >
           3);
+    // keeps the Application ID
     call(r, "setRich", jobj({{"cfg", cfg}}));
     Json ps = call(r, "richPreset", jobj({{"name", "Private"}}));
     CHECK(ps["privacy"].asBool());
     CHECK_EQ(ps["client_id"].asStr(), "123456789012345678");
-    // keeps the Application ID
     CHECK_EQ(ps["frames"].size(), (size_t)1);
     CHECK(contains(fail(r, "richPreset", jobj({{"name", "nope"}})), "Unknown preset"));
     r.E().presence.stop();
@@ -615,9 +615,9 @@ TEST(botapi_bots_list_add_use_remove) {
     CHECK_EQ(a["bots"].at(0)["name"].asStr(), "Main bot");
     CHECK_EQ(a["bots"].at(0)["bot_user"].asStr(), "RestoreBot");
     CHECK(a["bots"].at(0)["active"].asBool());
+    // never written in the clear
     std::string raw;
     CHECK(readFile(pathJoin(r.td.path, "bots.json"), raw));
-    // never written in the clear
     CHECK(raw.find(r.d.botToken) == std::string::npos);
     CHECK(contains(fail(r, "botAdd", jobj({{"token", r.d.botToken}})), "already in your list"));
     std::string id = a["bots"].at(0)["id"].asStr();
@@ -644,15 +644,15 @@ TEST(botapi_modules_overview) {
     Rig r;
     Json m = call(r, "modules", Json::object());
     CHECK(!m["online"].asBool());
-    CHECK_EQ(m["list"].size(), (size_t)27);
+    CHECK_EQ(m["list"].size(), (size_t)29);
     std::map<std::string, Json> by;
     for (const Json& x : m["list"].arr())
         by[x["id"].asStr()] = x;
     for (const char* id :
-         {"moderation",  "modtools",  "cases",     "antiraid", "automod",   "slash",   "modbuttons",
-          "database",    "presence",  "music",     "eventlog", "antinuke",  "tickets", "reports",
-          "suggestions", "verify",    "selfroles", "rolekeep", "autoreply", "tags",    "schedule",
-          "sticky",      "autoclean", "names",     "watch",    "bulk",      "insights"}) {
+         {"moderation",  "modtools",  "cases",     "antiraid", "automod",   "slash",    "modbuttons",
+          "database",    "presence",  "music",     "eventlog", "antinuke",  "tickets",  "reports",
+          "suggestions", "verify",    "selfroles", "rolekeep", "autoreply", "tags",     "schedule",
+          "sticky",      "autoclean", "names",     "watch",    "bulk",      "insights", "staff"}) {
         CHECK(by.count(id));
     }
     CHECK(!by["music"]["on"].asBool());

@@ -12,6 +12,7 @@
 #include <cwchar>
 #include <memory>
 #include <string>
+#include <vector>
 #include "imgui.h"
 #include "backends/imgui_impl_win32.h"
 #include "backends/imgui_impl_dx11.h"
@@ -19,8 +20,11 @@
 #include "../core/config.h"
 #include "../core/util.h"
 #include "../core/version.h"
+#include "../ui/account.h"
 #include "../ui/app.h"
+#include "../ui/logo.h"
 #include "../ui/theme.h"
+#include "../ui/widgets.h"
 #include "win_net.h"
 #include "win_platform.h"
 
@@ -35,8 +39,7 @@
 #include <d3d11.h>
 #include <dxgi.h>
 #include <dwmapi.h>
-// (from rpcndr.h)
-#undef small
+#undef small  // (from rpcndr.h)
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")
@@ -53,9 +56,8 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 namespace {
 
 const wchar_t kClass[] = L"VanguardWindow11";
-// keeps its v11 name on purpose: v11 and v12 use the same data
+// keeps its v11 name on purpose: v11 and v12 use the same data folder and must not run at the same time
 const wchar_t kMutexName[] = L"Local\\Vanguard.v11.SingleInstance";
-// folder and must not run at the same time
 // "a second copy was started: come to the front"
 const UINT kWakeUp = WM_APP + 1;
 // smallest window, in logical pixels
@@ -78,6 +80,8 @@ struct Gfx {
     IDXGISwapChain* sc = nullptr;
     ID3D11RenderTargetView* rtv = nullptr;
     bool occluded = false;
+    // profile pictures
+    std::vector<ID3D11ShaderResourceView*> pictures;
 };
 
 struct State {
@@ -149,7 +153,36 @@ bool CreateDevice(HWND hwnd) {
     return CreateTarget();
 }
 
+ImTextureID MakePicture(const unsigned char* pixels, int size) {
+    D3D11_TEXTURE2D_DESC td;
+    ZeroMemory(&td, sizeof td);
+    td.Width = td.Height = (UINT)size;
+    td.MipLevels = td.ArraySize = 1;
+    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    td.SampleDesc.Count = 1;
+    td.Usage = D3D11_USAGE_IMMUTABLE;
+    td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    D3D11_SUBRESOURCE_DATA data;
+    ZeroMemory(&data, sizeof data);
+    data.pSysMem = pixels;
+    data.SysMemPitch = (UINT)size * 4;
+    ID3D11Texture2D* tex = nullptr;
+    ID3D11ShaderResourceView* view = nullptr;
+    if (!g.gfx.dev || FAILED(g.gfx.dev->CreateTexture2D(&td, &data, &tex)))
+        return 0;
+    HRESULT hr = g.gfx.dev->CreateShaderResourceView(tex, nullptr, &view);
+    tex->Release();
+    if (FAILED(hr))
+        return 0;
+    g.gfx.pictures.push_back(view);
+    return (ImTextureID)view;
+}
+
 void DropDevice() {
+    for (ID3D11ShaderResourceView* p : g.gfx.pictures)
+        p->Release();
+    g.gfx.pictures.clear();
+    vg::ForgetPictures();
     DropTarget();
     Release(g.gfx.sc);
     Release(g.gfx.ctx);
@@ -184,19 +217,60 @@ BOOL AdjustForDpi(RECT* r, DWORD style, DWORD exStyle, float scale) {
               : AdjustWindowRectEx(r, style, FALSE, exStyle);
 }
 
-void StyleTitleBar(HWND hwnd) {
+COLORREF ColourOf(ImU32 c) {
+    return RGB((c >> IM_COL32_R_SHIFT) & 255, (c >> IM_COL32_G_SHIFT) & 255, (c >> IM_COL32_B_SHIFT) & 255);
+}
+
+// the V in the colours of the theme
+HICON MakeIcon(int size) {
+    std::vector<unsigned char> px =
+        vg::LogoPixels(size, vg::col::accentHi, vg::col::accent, vg::col::accentDim);
+    // Windows wants blue first
+    for (size_t i = 0; i < px.size(); i += 4)
+        std::swap(px[i], px[i + 2]);
+    std::vector<unsigned char> mask((size_t)((size + 15) / 16 * 2 * size), 0);
+    ICONINFO ii;
+    ZeroMemory(&ii, sizeof ii);
+    ii.fIcon = TRUE;
+    ii.hbmColor = CreateBitmap(size, size, 1, 32, px.data());
+    ii.hbmMask = CreateBitmap(size, size, 1, 1, mask.data());
+    HICON icon = ii.hbmColor && ii.hbmMask ? CreateIconIndirect(&ii) : nullptr;
+    if (ii.hbmColor)
+        DeleteObject(ii.hbmColor);
+    if (ii.hbmMask)
+        DeleteObject(ii.hbmMask);
+    return icon;
+}
+
+void SetIcon(HWND hwnd, WPARAM which, int size) {
+    HICON icon = MakeIcon(size);
+    if (!icon)
+        return;
+    // the old one is ours only from the second time on; the first came from the exe
+    static HICON ours[2] = {nullptr, nullptr};
+    SendMessageW(hwnd, WM_SETICON, which, (LPARAM)icon);
+    if (ours[which])
+        DestroyIcon(ours[which]);
+    ours[which] = icon;
+}
+
+/// the bar at the top and the icon follow the theme
+void StyleWindow(HWND hwnd) {
     // dark title bar (Windows 10 20H1 and later) and, on Windows 11, a title bar in the app's own colour.
     // Older Windows just ignores these.
     BOOL dark = TRUE;
     if (FAILED(DwmSetWindowAttribute(hwnd, 20, &dark, sizeof dark)))
         DwmSetWindowAttribute(hwnd, 19, &dark, sizeof dark);
-    COLORREF caption = RGB(15, 8, 10), text = RGB(244, 236, 238), border = RGB(58, 28, 34);
+    COLORREF caption = ColourOf(vg::Mix(vg::col::sidebar, vg::col::accentDim, 0.35f)),
+             text = ColourOf(vg::col::text), border = ColourOf(vg::col::border);
     // DWMWA_CAPTION_COLOR
     DwmSetWindowAttribute(hwnd, 35, &caption, sizeof caption);
     // DWMWA_TEXT_COLOR
     DwmSetWindowAttribute(hwnd, 36, &text, sizeof text);
     // DWMWA_BORDER_COLOR
     DwmSetWindowAttribute(hwnd, 34, &border, sizeof border);
+    SetIcon(hwnd, ICON_SMALL, GetSystemMetrics(SM_CXSMICON));
+    SetIcon(hwnd, ICON_BIG, std::max(48, GetSystemMetrics(SM_CXICON)));
 }
 
 void SetFullscreen(bool on) {
@@ -301,9 +375,9 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                              SWP_NOZORDER | SWP_NOACTIVATE);
             return 0;
         }
+        // the window is inside the system's own drag loop: keep drawing from a timer
         case WM_ENTERSIZEMOVE:
             SetTimer(h, 1, 15, nullptr);
-            // the window is inside the system's own drag loop: keep drawing from a timer
             return 0;
         case WM_EXITSIZEMOVE:
             KillTimer(h, 1);
@@ -317,8 +391,8 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 RenderFrame(*g.ctl);
             }
             return 0;
+        // everything is painted by Direct3D; no flicker
         case WM_ERASEBKGND:
-            // everything is painted by Direct3D; no flicker
             return 1;
         case kWakeUp:
             if (IsIconic(h))
@@ -402,7 +476,15 @@ int Run(HINSTANCE inst, bool restarted) {
     vg::Platform plat;
     vg::winplat::fillPlatform(plat);
     vg::ControllerOptions opt;
+    opt.askSignIn = true;
     std::unique_ptr<vg::Controller> ctl(new vg::Controller(net.get(), &cfg, cfg.dir, plat, opt));
+
+    // the saved look, so the window opens in the right colours
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    if (!vg::ApplyTheme(cfg.str("ui.theme").c_str()))
+        vg::ApplyTheme("crimson");
+    vg::ApplyShape(cfg.str("ui.shape").c_str());
 
     // The window
     WNDCLASSEXW wc;
@@ -417,7 +499,7 @@ int Run(HINSTANCE inst, bool restarted) {
     // IDC_ARROW
     wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     // no white flash while the window opens
-    wc.hbrBackground = CreateSolidBrush(RGB(11, 6, 8));
+    wc.hbrBackground = CreateSolidBrush(ColourOf(vg::col::bg));
     wc.lpszClassName = kClass;
     if (!RegisterClassExW(&wc)) {
         Alert("Vanguard could not create its window.");
@@ -441,8 +523,8 @@ int Run(HINSTANCE inst, bool restarted) {
     const DWORD style = WS_OVERLAPPEDWINDOW;
     AdjustForDpi(&frame, style, 0, g.scale);
     int ww = frame.right - frame.left, wh = frame.bottom - frame.top;
-    ww = std::min(ww, (int)workW - 20);
     // never bigger than the screen
+    ww = std::min(ww, (int)workW - 20);
     wh = std::min(wh, (int)workH - 20);
     int wx = mi.rcWork.left + ((int)workW - ww) / 2, wy = mi.rcWork.top + ((int)workH - wh) / 2;
     g.hwnd = CreateWindowExW(0, kClass, L"Vanguard", style, wx, wy, ww, wh, nullptr, nullptr, inst, nullptr);
@@ -450,7 +532,7 @@ int Run(HINSTANCE inst, bool restarted) {
         Alert("Vanguard could not create its window.");
         return 1;
     }
-    StyleTitleBar(g.hwnd);
+    StyleWindow(g.hwnd);
     vg::winplat::setDialogOwner(g.hwnd);
 
     if (!CreateDevice(g.hwnd)) {
@@ -460,13 +542,10 @@ int Run(HINSTANCE inst, bool restarted) {
         return 1;
     }
 
-    IMGUI_CHECKVERSION();
-    ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
-    io.IniFilename = nullptr;
     // Vanguard keeps its own settings; no imgui.ini next to the exe
+    io.IniFilename = nullptr;
     io.LogFilename = nullptr;
-    vg::ApplyTheme("crimson");
     vg::LoadFonts(g.scale);
     ImGui_ImplWin32_Init(g.hwnd);
     ImGui_ImplDX11_Init(g.gfx.dev, g.gfx.ctx);
@@ -474,6 +553,8 @@ int Run(HINSTANCE inst, bool restarted) {
     std::unique_ptr<vg::App> app(new vg::App(*ctl));
     app->Init();
     g.app = app.get();
+    vg::MakeTexture = MakePicture;
+    ImU32 lastAccent = vg::col::accent;
     g.ctl = ctl.get();
     g.ready = true;
 
@@ -527,6 +608,10 @@ int Run(HINSTANCE inst, bool restarted) {
             }
             RebuildFonts(g.scale);
         }
+        if (vg::col::accent != lastAccent) {
+            lastAccent = vg::col::accent;
+            StyleWindow(g.hwnd);
+        }
         // the Settings switch and F11 both end up here
         bool wantFull = cfg.flag("window.fullscreen");
         if (wantFull != g.fullscreen)
@@ -569,7 +654,6 @@ int Run(HINSTANCE inst, bool restarted) {
     return 0;
 }
 
-// namespace
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
@@ -583,6 +667,4 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
     }
     return 1;
 }
-
-// _WIN32
-#endif
+#endif  // _WIN32

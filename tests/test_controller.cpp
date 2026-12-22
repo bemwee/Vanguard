@@ -34,8 +34,8 @@ static std::string errOf(Rig& r, const std::string& name, const Json& p = Json::
 
 TEST(ctl_action_table_is_complete) {
     std::vector<std::string> names = Controller::actionNames();
-    std::set<std::string> uniq(names.begin(), names.end());
     // no name twice
+    std::set<std::string> uniq(names.begin(), names.end());
     CHECK_EQ(uniq.size(), names.size());
     for (const char* n : {"app.state",
                           "app.connect",
@@ -102,9 +102,9 @@ TEST(ctl_secrets_are_rules_and_never_shown) {
     Json s = r.st();
     CHECK(s["cfg"]["has_bot_token"].asBool());
     CHECK(s["cfg"]["has_client_secret"].asBool());
+    // the screen's state never holds a secret
     std::string all = s.dump();
     CHECK(!contains(all, tok));
-    // the screen's state never holds a secret
     CHECK(!contains(all, "shh-secret"));
     r.call("app.setSecret", jobj({{"name", "bot_token"}, {"value", "short"}}));
     CHECK(r.logHas("doesn't look like a bot token"));
@@ -142,11 +142,11 @@ TEST(ctl_set_cfg_whitelist_and_checks) {
 
 TEST(ctl_connect_reads_servers) {
     Rig r;
-    CHECK(!r.call("app.copyChannels")["started"].asBool());
     // not connected: said in words, nothing thrown
+    CHECK(!r.call("app.copyChannels")["started"].asBool());
     CHECK(r.logHas("Connect your bot first"));
-    Json started = r.call("app.connect");
     // no token yet: logged, nothing crashes
+    Json started = r.call("app.connect");
     r.c->settle();
     CHECK(r.logHas("Paste your bot token"));
     r.connect();
@@ -173,8 +173,8 @@ TEST(ctl_bad_token_is_a_friendly_error) {
     CHECK(!r.st()["connected"].asBool());
     CHECK(r.logHas("Connect:"));
     CHECK_EQ(r.st()["busy"].asStr(), "");
-    r.connect();
     // a good token afterwards works
+    r.connect();
     CHECK(r.st()["connected"].asBool());
 }
 
@@ -193,8 +193,8 @@ TEST(ctl_source_and_target_load) {
     CHECK_EQ(s["target_channels"].asInt(), 0);
     CHECK_EQ(s["channel_counts"].at(0).asInt(), 6);
     CHECK_EQ(s["channel_counts"].at(1).asInt(), 6);
-    CHECK_EQ(s["member_counts"].at(2).asInt(), 5);
     // everybody, verified
+    CHECK_EQ(s["member_counts"].at(2).asInt(), 5);
     CHECK_EQ(s["member_counts"].at(1).asInt(), 3);
     CHECK_EQ(r.cfg.str("source"), "guild:1");
     // auto-saved a copy of the live server
@@ -216,10 +216,10 @@ TEST(ctl_channels_view_ticks_and_filter) {
     CHECK_EQ(rowFor(rows, "110")["type_name"].asStr(), "Announcement");
     CHECK(rowFor(rows, "130")["included"].asBool());
     CHECK(rowFor(rows, "130")["in_target"].isBool() && !rowFor(rows, "130")["in_target"].asBool());
+    // the match plus its category
     Json f = r.call("app.channels", jobj({{"filter", "RUL"}}));
     CHECK_EQ(f.size(), 2u);
     CHECK_EQ(f.at(0)["id"].asStr(), "100");
-    // the match plus its category
     CHECK_EQ(f.at(1)["id"].asStr(), "111");
     // un-ticking a category un-ticks everything inside it
     Json changed = r.call("app.setChannel", jobj({{"id", "100"}, {"on", false}}));
@@ -279,9 +279,9 @@ TEST(ctl_copy_channels_end_to_end) {
     CHECK_EQ(rep["existing"].size(), 0u);
     CHECK_EQ(rep["failed"].size(), 0u);
     CHECK_EQ(r.st()["target_channels"].asInt(), 5);
+    // "already there" marks
     Json rows = r.call("app.channels");
     CHECK(rowFor(rows, "111")["in_target"].asBool());
-    // "already there" marks
     CHECK(!rowFor(rows, "130")["in_target"].asBool());
     // running it again creates nothing new
     r.call("app.setChannels", jobj({{"on", true}}));
@@ -382,8 +382,8 @@ TEST(ctl_pull_members_end_to_end) {
     CHECK(fileExists(rep["csv"].asStr()));
     CHECK(r.d.guilds["2"].members.count("201") > 0);
     CHECK(r.d.guilds["2"].members.count("205") == 0);
-    r.call("app.pullMembers", jobj({{"dry", false}}));
     // twice is safe
+    r.call("app.pullMembers", jobj({{"dry", false}}));
     r.c->settle();
     CHECK_EQ(r.st()["report"]["counts"]["already"].asInt(), 3);
     CHECK_EQ(r.d.guilds["2"].members.size(), 4u);
@@ -420,8 +420,8 @@ TEST(ctl_one_job_at_a_time_and_cancel) {
             throw Cancelled();
     }));
     CHECK_EQ(r.st()["busy"].asStr(), "Slow job");
-    Json s = r.call("app.copyChannels");
     // refused while busy
+    Json s = r.call("app.copyChannels");
     CHECK(!s["started"].asBool());
     CHECK(r.logHas("Please wait - 'Slow job' is still running"));
     CHECK(!r.call("app.setSource", jobj({{"key", "guild:1"}}))["ok"].asBool());
@@ -432,9 +432,9 @@ TEST(ctl_one_job_at_a_time_and_cancel) {
     CHECK_EQ(r.st()["busy"].asStr(), "");
     // nothing to cancel now
     CHECK(!r.call("app.cancel")["ok"].asBool());
+    // and the next job starts normally
     r.call("app.copyChannels");
     r.c->settle();
-    // and the next job starts normally
     CHECK_EQ(r.d.guilds["2"].channels.size(), 6u);
 }
 
@@ -479,8 +479,8 @@ TEST(ctl_saved_copies) {
     CHECK(fileExists(saved["path"].asStr()));
     CHECK(r.call("app.snapshots").size() >= 1u);
     CHECK(contains(errOf(r, "app.snapshotDelete", jobj({{"file", ""}})), "Pick a saved copy"));
-    CHECK(!r.call("app.snapshotDelete", jobj({{"file", "../config.json"}}))["ok"].asBool());
     // a path can't reach outside the folder
+    CHECK(!r.call("app.snapshotDelete", jobj({{"file", "../config.json"}}))["ok"].asBool());
     CHECK(fileExists(r.cfg.path));
     CHECK(r.call("app.snapshotDelete", jobj({{"file", file}}))["ok"].asBool());
     CHECK(!fileExists(pathJoin(snapshotDir(r.home()), file)));
@@ -490,9 +490,9 @@ TEST(ctl_export_and_import_logins) {
     Rig r;
     r.ready();
     CHECK(contains(errOf(r, "app.importLogins", jobj({{"path", ""}})), "Pick the file"));
+    // dave only (bots never need to verify)
     Json ex = r.call("app.exportUnverified");
     CHECK_EQ(ex["count"].asInt(), 1);
-    // dave only (bots never need to verify)
     CHECK(fileExists(ex["file"].asStr()));
     std::string csv;
     readFile(ex["file"].asStr(), csv);
@@ -523,8 +523,8 @@ TEST(ctl_verify_page_end_to_end) {
     CHECK_EQ(l["problem"].asStr(), "");
     CHECK(!l["public"].asBool());
     CHECK(!l["running"].asBool());
-    CHECK(!r.call("app.startVerify")["running"].asBool());
     // the secret is missing
+    CHECK(!r.call("app.startVerify")["running"].asBool());
     CHECK(r.logHas("Client Secret"));
     int port = crig::freePort();
     r.call("app.setCfg", jobj({{"key", "callback_port"}, {"value", port}}));
@@ -542,8 +542,8 @@ TEST(ctl_verify_page_end_to_end) {
     CHECK(startsWith(resp, "HTTP/1.1 200"));
     CHECK(r.im().store.count() == 4);
     CHECK(r.logHas("erin"));
-    Json v = r.call("app.members");
     // the page notices at once
+    Json v = r.call("app.members");
     CHECK_EQ(rowFor(v["rows"], "206")["status"].asStr(), "verified");
     CHECK(startsWith(crig::httpGet(port, "/callback?code=code_207&state=WRONG"), "HTTP/1.1 400"));
     CHECK(startsWith(crig::httpGet(port, "/callback?code=junk&state=" + state), "HTTP/1.1 502"));
@@ -567,9 +567,9 @@ TEST(ctl_verify_redirect_problems) {
         CHECK(contains(r.call("app.verifyLink")["problem"].asStr(), "Redirect address must look like"));
     }
     r.call("app.setCfg", jobj({{"key", "redirect_uri"}, {"value", "https://my.site.example/callback"}}));
+    // a public address is allowed (the person runs their own page there)
     Json l = r.call("app.verifyLink");
     CHECK_EQ(l["problem"].asStr(), "");
-    // a public address is allowed (the person runs their own page there)
     CHECK(l["public"].asBool());
     r.call("app.setCfg", jobj({{"key", "redirect_uri"}, {"value", "http://127.0.0.1:8765/callback/"}}));
     CHECK_EQ(r.call("app.verifyLink")["problem"].asStr(), "");
@@ -597,8 +597,8 @@ TEST(ctl_async_pump_and_settle) {
     });
     // no callback is fine
     r.c->async("app.describe", jobj({{"what", "channels"}}), nullptr);
-    CHECK(r.c->pending());
     // nothing is delivered until the screen asks
+    CHECK(r.c->pending());
     CHECK_EQ(calls, 0);
     CHECK(r.c->settle());
     CHECK_EQ(calls, 2);
@@ -623,8 +623,8 @@ TEST(ctl_async_pump_and_settle) {
 TEST(ctl_state_is_fresh_after_an_action) {
     Rig r(false);
     CHECK(!r.st()["cfg"]["options"]["dry_run"].asBool());
-    r.call("app.setCfg", jobj({{"key", "options.dry_run"}, {"value", true}}));
     // no 150 ms staleness after an action
+    r.call("app.setCfg", jobj({{"key", "options.dry_run"}, {"value", true}}));
     CHECK(r.st()["cfg"]["options"]["dry_run"].asBool());
     r.call("app.setCfg", jobj({{"key", "options.dry_run"}, {"value", false}}));
     CHECK(!r.st()["cfg"]["options"]["dry_run"].asBool());
@@ -644,10 +644,10 @@ TEST(ctl_logs_and_open_helpers) {
     CHECK_EQ(r.call("app.logs").size(), 2u);
     r.call("app.clearLogs");
     CHECK_EQ(r.call("app.logs").size(), 0u);
+    // the file keeps the history
     std::string t;
     readFile(pathJoin(r.home(), "restore.log"), t);
     CHECK(contains(t, "[ok] one"));
-    // the file keeps the history
     CHECK(contains(t, "[warn] two"));
     r.call("app.openUrl", jobj({{"url", "https://github.com/bemwee/Vanguard/releases"}}));
     CHECK_EQ(r.openedUrls.size(), 1u);

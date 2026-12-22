@@ -15,6 +15,4 @@ uint64_t permBits(const Json& v) {
             return 0;
     return std::strtoull(s.c_str(), nullptr, 10);
 }
-
-// namespace vg
 }  // namespace vg

@@ -17,12 +17,12 @@ struct CardState {
     bool nested = false;
 };
 
+// left = x where each region's content starts
 struct Layout {
     std::vector<float> stack{800.f};
     std::vector<float> left{0.f};
     std::vector<CardState> cards;
     float rowH = 36.f;
-    // left = x where each region's content starts
 } L;
 
 int ResizeCb(ImGuiInputTextCallbackData* d) {
@@ -38,6 +38,17 @@ ImVec2 Centre(ImVec2 a, ImVec2 b) {
     return ImVec2((a.x + b.x) * .5f, (a.y + b.y) * .5f);
 }
 
+/// registers a control and remembers it when it sticks out of its card (the tests look at that)
+void Mark(const std::string& id, ImVec2 mn, ImVec2 mx) {
+    DebugPoints()[id] = Centre(mn, mx);
+    if (mx.x > L.left.back() + L.stack.back() + 2.f)
+        DebugPoints().cut.insert(id);
+}
+
+float LabelW(const char* label) {
+    return label && *label ? TextSz(F.small, label).x : 0.f;
+}
+
 void SmallLabel(const char* label, float w) {
     if (!label || !*label)
         return;
@@ -48,8 +59,6 @@ void SmallLabel(const char* label, float w) {
     // the label sits close to its field
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 6.f);
 }
-
-// namespace
 }  // namespace
 
 void BeginFrame(float w) {
@@ -66,6 +75,13 @@ float Avail() {
 /// after a SameLine())
 float Room() {
     return std::max(40.f, std::min(Avail(), L.left.back() + Avail() - ImGui::GetCursorScreenPos().x));
+}
+
+void Wrap(float w) {
+    ImGuiWindow* win = ImGui::GetCurrentWindow();
+    float left = L.left.back(), x = win->DC.CursorPos.x;
+    if (win->DC.IsSameLine && x > left + 1.f && x + w > left + Avail() + 1.f)
+        ImGui::NewLine();
 }
 
 // Text
@@ -108,9 +124,23 @@ void Note(const std::string& t, ImU32 c) {
     Text(t, c, F.small);
 }
 
+static bool g_hidden = false;
+
+void SetHidden(bool on) {
+    g_hidden = on;
+}
+
+bool Hidden() {
+    return g_hidden;
+}
+
+std::string Private(const std::string& s) {
+    return g_hidden && !s.empty() ? "Hidden while you stream" : s;
+}
+
 void Mono(const std::string& t, ImU32 c) {
     float w = Room();
-    std::string s = Fit(F.small, t, w);
+    std::string s = Fit(F.small, Private(t), w);
     Txt(ImGui::GetWindowDrawList(), F.small, ImGui::GetCursorScreenPos(), Fade(c), s.c_str());
     ImGui::Dummy(ImVec2(w, F.small->FontSize + 2.f));
 }
@@ -126,12 +156,12 @@ void Tag(const std::string& text, ImU32 c, const char* id) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImVec2 ts = TextSz(F.small, text.c_str()), p = ImGui::GetCursorScreenPos();
     ImVec2 mn = p, mx(p.x + ts.x + 20.f, p.y + 22.f);
-    dl->AddRectFilled(mn, mx, Fade(Mix(col::card, c, 0.18f)), 11.f);
-    dl->AddRect(mn, mx, Fade(Mix(col::border, c, 0.55f)), 11.f, 0, 1.f);
+    dl->AddRectFilled(mn, mx, Fade(Mix(col::card, c, 0.18f)), Corner(11.f));
+    dl->AddRect(mn, mx, Fade(Mix(col::border, c, 0.55f)), Corner(11.f), 0, 1.f);
     Txt(dl, F.small, ImVec2(mn.x + 10.f, mn.y + 11.f - ts.y * .5f), Fade(c), text.c_str());
     ImGui::Dummy(ImVec2(mx.x - mn.x, mx.y - mn.y));
     if (id)
-        DebugPoints()[id] = Centre(mn, mx);
+        Mark(id, mn, mx);
 }
 
 void Callout(const std::string& text, int kind) {
@@ -141,15 +171,15 @@ void Callout(const std::string& text, int kind) {
     ImVec2 sz = F.body->CalcTextSizeA(F.body->FontSize, FLT_MAX, tw, text.c_str()),
            p = ImGui::GetCursorScreenPos();
     ImVec2 mn = p, mx(p.x + w, p.y + sz.y + 24.f);
-    dl->AddRectFilled(mn, mx, Fade(Mix(col::card, c, 0.12f)), 10.f);
-    dl->AddRect(mn, mx, Fade(Mix(col::border, c, 0.6f)), 10.f, 0, 1.f);
+    dl->AddRectFilled(mn, mx, Fade(Mix(col::card, c, 0.12f)), Corner(10.f));
+    dl->AddRect(mn, mx, Fade(Mix(col::border, c, 0.6f)), Corner(10.f), 0, 1.f);
     dl->AddRectFilled(ImVec2(mn.x, mn.y + 8.f), ImVec2(mn.x + 3.f, mx.y - 8.f), Fade(c), 2.f);
     ImVec2 ic(mn.x + 24.f, mn.y + 12.f + F.body->FontSize * .5f);
+    // an "i" in a circle
     if (kind == 0) {
         dl->AddCircle(ic, 9.f, Fade(c), 20, 1.6f);
         dl->AddCircleFilled(ImVec2(ic.x, ic.y - 4.f), 1.3f, Fade(c), 8);
         dl->AddLine(ImVec2(ic.x, ic.y - 1.f), ImVec2(ic.x, ic.y + 5.f), Fade(c), 1.8f);
-        // an "i" in a circle
     } else
         DrawIcon(dl, kind == 3 ? Icon::Check : Icon::Alert, ic, 16.f, Fade(c), 1.7f);
     NoteSeen(text);
@@ -234,28 +264,37 @@ float FillHeight(float reserve, float minH) {
 bool Btn(const char* id, const char* label, Icon ic, BtnStyle st, bool enabled, float width) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     float w = width > 0 ? width : TextSz(F.body, label).x + 44.f + (ic != Icon::None ? 26.f : 0.f);
+    Wrap(w);
     ImVec2 mn = ImGui::GetCursorScreenPos(), mx(mn.x + w, mn.y + 40.f);
     if (!enabled) {
-        dl->AddRectFilled(mn, mx, Fade(col::card, 0.7f), 10.f);
-        dl->AddRect(mn, mx, Fade(col::border, 0.6f), 10.f, 0, 1.f);
+        dl->AddRectFilled(mn, mx, Fade(col::card, 0.7f), Corner(10.f));
+        dl->AddRect(mn, mx, Fade(col::border, 0.6f), Corner(10.f), 0, 1.f);
         TxtC(dl, F.body, mn, mx, Fade(col::textMute), label);
         // lets a test see that the button is there but switched off
         DebugPoints()[std::string(id) + "!off"] = Centre(mn, mx);
         ImGui::Dummy(ImVec2(w, 40.f));
         return false;
     }
-    return Button(dl, id, mn, mx, label, st, ic, 1.f);
+    bool pressed = Button(dl, id, mn, mx, label, st, ic, 1.f);
+    if (mx.x > L.left.back() + Avail() + 2.f)
+        DebugPoints().cut.insert(id);
+    return pressed;
 }
 
 bool Switch(const char* id, const char* label, bool* v, const char* hint) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    float full = TextSz(F.body, label).x + 4.f;
+    Wrap(full + 56.f);
     ImVec2 p = ImGui::GetCursorScreenPos();
     bool ch = Toggle(dl, id, p, v, 1.f);
     ImGui::SameLine(0.f, 12.f);
-    float lw = std::max(40.f, std::min(Avail() - 56.f, TextSz(F.body, label).x + 4.f));
-    ImVec2 lp = ImGui::GetCursorScreenPos();
-    Txt(dl, F.body, ImVec2(lp.x, p.y + 12.f - F.body->FontSize * .5f), Fade(col::text), label);
-    ImGui::Dummy(ImVec2(lw, 24.f));
+    // a long text goes on the next line instead of out of the card
+    float lw = std::max(40.f, std::min(Room(), full));
+    ImVec2 lp = ImGui::GetCursorScreenPos(), at(lp.x, p.y + 12.f - F.body->FontSize * .5f);
+    float th = F.body->CalcTextSizeA(F.body->FontSize, FLT_MAX, lw, label).y;
+    NoteSeen(label);
+    dl->AddText(F.body, F.body->FontSize, at, Fade(col::text), label, nullptr, lw);
+    ImGui::Dummy(ImVec2(lw, std::max(24.f, th + 6.f)));
     if (hint && *hint) {
         ImGui::Indent(56.f);
         L.stack.push_back(std::max(40.f, Avail() - 56.f));
@@ -270,6 +309,7 @@ bool Switch(const char* id, const char* label, bool* v, const char* hint) {
 
 bool Check(const char* id, const char* label, bool* v) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
+    Wrap(TextSz(F.body, label).x + 34.f);
     ImVec2 p = ImGui::GetCursorScreenPos();
     bool ch = CheckBox(dl, id, p, v, 1.f);
     ImGui::SameLine(0.f, 10.f);
@@ -281,7 +321,9 @@ bool Check(const char* id, const char* label, bool* v) {
 
 bool Input(const char* id, const char* label, std::string& v, const char* placeholder, float width,
            bool secret, bool enterReturns) {
-    float w = width > 0 ? width : Room();
+    if (width > 0)
+        Wrap(width);
+    float w = width > 0 ? std::min(width, Room()) : Room();
     // label + field are one thing, so SameLine() lines up with the label's top
     ImGui::BeginGroup();
     SmallLabel(label, w);
@@ -298,10 +340,10 @@ bool Input(const char* id, const char* label, std::string& v, const char* placeh
     ImGui::PopStyleVar();
     ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
     if (ImGui::IsItemActive())
-        ImGui::GetWindowDrawList()->AddRect(mn, mx, Fade(col::accent), 8.f, 0, 1.6f);
+        ImGui::GetWindowDrawList()->AddRect(mn, mx, Fade(col::accent), Corner(8.f), 0, 1.6f);
     else if (ImGui::IsItemHovered())
-        ImGui::GetWindowDrawList()->AddRect(mn, mx, Fade(col::borderHi), 8.f, 0, 1.f);
-    DebugPoints()[id] = Centre(mn, mx);
+        ImGui::GetWindowDrawList()->AddRect(mn, mx, Fade(col::borderHi), Corner(8.f), 0, 1.f);
+    Mark(id, mn, mx);
     ImGui::PopID();
     ImGui::EndGroup();
     return r;
@@ -320,14 +362,15 @@ bool InputMulti(const char* id, const char* label, std::string& v, float height,
     ImGui::PopStyleVar();
     ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
     if (ImGui::IsItemActive())
-        ImGui::GetWindowDrawList()->AddRect(mn, mx, Fade(col::accent), 8.f, 0, 1.6f);
-    DebugPoints()[id] = Centre(mn, mx);
+        ImGui::GetWindowDrawList()->AddRect(mn, mx, Fade(col::accent), Corner(8.f), 0, 1.6f);
+    Mark(id, mn, mx);
     ImGui::PopID();
     ImGui::EndGroup();
     return r;
 }
 
 bool Num(const char* id, const char* label, double& v, double lo, double hi, float width) {
+    Wrap(std::max(width, LabelW(label)));
     ImGui::BeginGroup();
     SmallLabel(label, width);
     ImGui::PushID(id);
@@ -339,8 +382,8 @@ bool Num(const char* id, const char* label, double& v, double lo, double hi, flo
     ImGui::PopStyleVar();
     ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
     if (ImGui::IsItemActive())
-        ImGui::GetWindowDrawList()->AddRect(mn, mx, Fade(col::accent), 8.f, 0, 1.6f);
-    DebugPoints()[id] = Centre(mn, mx);
+        ImGui::GetWindowDrawList()->AddRect(mn, mx, Fade(col::accent), Corner(8.f), 0, 1.6f);
+    Mark(id, mn, mx);
     if (ImGui::IsItemDeactivatedAfterEdit() && (v < lo || v > hi)) {
         v = std::min(hi, std::max(lo, v));
         ch = true;
@@ -352,7 +395,9 @@ bool Num(const char* id, const char* label, double& v, double lo, double hi, flo
 
 bool Select(const char* id, const char* label, int& index, const std::vector<std::string>& items,
             float width) {
-    float w = width > 0 ? width : Room();
+    if (width > 0)
+        Wrap(width);
+    float w = width > 0 ? std::min(width, Room()) : Room();
     ImGui::BeginGroup();
     SmallLabel(label, w);
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -365,10 +410,10 @@ bool Select(const char* id, const char* label, int& index, const std::vector<std
     // same ID stack as IsPopupOpen / BeginPopup below
     if (opened)
         ImGui::OpenPopup(pop.c_str());
-    DebugPoints()[id] = Centre(mn, mx);
+    Mark(id, mn, mx);
     bool open = ImGui::IsPopupOpen(pop.c_str());
-    dl->AddRectFilled(mn, mx, Fade(Mix(col::card, col::cardHi, hov ? 1.f : 0.f)), 8.f);
-    dl->AddRect(mn, mx, Fade(open ? col::accent : (hov ? col::borderHi : col::border)), 8.f, 0,
+    dl->AddRectFilled(mn, mx, Fade(Mix(col::card, col::cardHi, hov ? 1.f : 0.f)), Corner(8.f));
+    dl->AddRect(mn, mx, Fade(open ? col::accent : (hov ? col::borderHi : col::border)), Corner(8.f), 0,
                 open ? 1.6f : 1.f);
     std::string cur =
         index >= 0 && index < (int)items.size() ? items[(size_t)index] : std::string("Pick one...");
@@ -377,29 +422,42 @@ bool Select(const char* id, const char* label, int& index, const std::vector<std
         Fit(F.body, cur, w - 48.f).c_str());
     DrawIcon(dl, Icon::Chevron, ImVec2(mx.x - 20.f, mn.y + 18.f), 12.f, Fade(col::textDim), 1.6f);
     bool changed = false;
-    float ph = std::min(300.f, (float)items.size() * 34.f + 12.f);
-    ImGui::SetNextWindowPos(ImVec2(mn.x, mx.y + 4.f));
-    ImGui::SetNextWindowSize(ImVec2(w, std::max(46.f, ph)));
+    // the list opens where there is room for it: below the field, or above it near the bottom of the window
+    const float edge = 8.f, rowH = 34.f, screenH = ImGui::GetIO().DisplaySize.y;
+    float want = std::max(46.f, std::min(360.f, (float)items.size() * rowH + 14.f));
+    float below = screenH - edge - (mx.y + 4.f), above = mn.y - 4.f - edge;
+    bool up = want > below && above > below;
+    float ph = std::min(want, std::max(80.f, up ? above : below));
+    ImGui::SetNextWindowPos(ImVec2(mn.x, up ? mn.y - 4.f - ph : mx.y + 4.f));
+    ImGui::SetNextWindowSize(ImVec2(w, ph));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.f, 6.f));
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.f, 0.f));
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.f);
     ImGui::PushStyleColor(ImGuiCol_Border, col::borderHi);
     if (ImGui::BeginPopup(pop.c_str(), ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings)) {
         ImDrawList* pd = ImGui::GetWindowDrawList();
+        ImVec2 lp = ImGui::GetWindowPos();
+        DebugPoints()[std::string(id) + ".top"] = lp;
+        DebugPoints()[std::string(id) + ".end"] = ImVec2(lp.x + w, lp.y + ph);
+        // narrower when there is a scrollbar
+        float rowW = ImGui::GetContentRegionAvail().x;
+        // start at the current choice, not at the top of a long list
+        if (opened && index > 0)
+            ImGui::SetScrollY((float)index * rowH - (ph - rowH) * .5f);
         if (items.empty()) {
             Txt(pd, F.body, ImGui::GetCursorScreenPos(), Fade(col::textMute), "Nothing to pick yet.");
-            ImGui::Dummy(ImVec2(w - 12.f, 28.f));
+            ImGui::Dummy(ImVec2(rowW, 28.f));
         }
         for (int i = 0; i < (int)items.size(); i++) {
             ImGui::PushID(i);
-            ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + w - 12.f, a.y + 34.f);
+            ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + rowW, a.y + rowH);
             bool h2 = false;
             bool pick = Hit("##it", a, b, &h2);
             if (h2 || i == index)
-                pd->AddRectFilled(a, b, Fade(h2 ? col::accentDim : col::cardHi), 6.f);
+                pd->AddRectFilled(a, b, Fade(h2 ? col::accentDim : col::cardHi), Corner(6.f));
             Txt(pd, F.body, ImVec2(a.x + 10.f, a.y + 17.f - F.body->FontSize * .5f),
                 Fade(i == index ? col::accentHi : col::text),
-                Fit(F.body, items[(size_t)i], w - 36.f).c_str());
+                Fit(F.body, items[(size_t)i], rowW - 20.f).c_str());
             DebugPoints()[std::string(id) + "#" + std::to_string(i)] = Centre(a, b);
             DebugPoints()[std::string(id) + ":" + items[(size_t)i]] = Centre(a, b);
             ImGui::PopID();
@@ -422,15 +480,21 @@ bool Select(const char* id, const char* label, int& index, const std::vector<std
 
 bool Seg(const char* id, int& index, const std::vector<std::string>& labels) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    float total = 8.f;
+    float total = 8.f, text = 0.f, pad = 28.f, n = (float)std::max<size_t>(1, labels.size());
+    for (const auto& l : labels)
+        text += TextSz(F.body, l.c_str()).x;
+    // tighter when the row is wider than its card
+    if (text + n * pad + 8.f > Avail())
+        pad = std::max(8.f, (Avail() - 8.f - text) / n);
     std::vector<float> ws;
     for (const auto& l : labels) {
-        ws.push_back(TextSz(F.body, l.c_str()).x + 28.f);
+        ws.push_back(TextSz(F.body, l.c_str()).x + pad);
         total += ws.back();
     }
+    Wrap(total);
     ImVec2 mn = ImGui::GetCursorScreenPos(), mx(mn.x + total, mn.y + 38.f);
-    dl->AddRectFilled(mn, mx, Fade(col::card), 10.f);
-    dl->AddRect(mn, mx, Fade(col::border), 10.f, 0, 1.f);
+    dl->AddRectFilled(mn, mx, Fade(col::card), Corner(10.f));
+    dl->AddRect(mn, mx, Fade(col::border), Corner(10.f), 0, 1.f);
     float x = mn.x + 4.f;
     bool changed = false;
     ImGui::PushID(id);
@@ -443,9 +507,9 @@ bool Seg(const char* id, int& index, const std::vector<std::string>& labels) {
         ImGui::PopID();
         float s = Anim().Smooth(gid + 3, (int)i == index ? 1.f : 0.f, 16.f, (int)i == index ? 1.f : 0.f);
         if (s > 0.01f)
-            dl->AddRectFilled(a, b, Fade(col::accentDim, s), 7.f);
+            dl->AddRectFilled(a, b, Fade(col::accentDim, s), Corner(7.f));
         else if (hov)
-            dl->AddRectFilled(a, b, Fade(col::cardHi), 7.f);
+            dl->AddRectFilled(a, b, Fade(col::cardHi), Corner(7.f));
         TxtC(dl, F.body, a, b, Fade(Mix(col::textDim, col::text, std::max(s, hov ? .7f : 0.f))),
              labels[i].c_str());
         DebugPoints()[std::string(id) + "#" + std::to_string(i)] = Centre(a, b);
@@ -457,6 +521,8 @@ bool Seg(const char* id, int& index, const std::vector<std::string>& labels) {
         x += ws[i];
     }
     ImGui::PopID();
+    if (mx.x > L.left.back() + Avail() + 2.f)
+        DebugPoints().cut.insert(id);
     ImGui::SetCursorScreenPos(mn);
     ImGui::Dummy(ImVec2(total, 38.f));
     return changed;
@@ -467,10 +533,10 @@ void Progress(float frac, float width) {
     ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (frac < 0.f) {
-        dl->AddRectFilled(p, ImVec2(p.x + w, p.y + 8.f), Fade(col::border), 4.f);
+        dl->AddRectFilled(p, ImVec2(p.x + w, p.y + 8.f), Fade(col::border), Corner(4.f));
         float t = (float)std::fmod(ImGui::GetTime() * 0.9, 1.0), a = p.x + (w + 80.f) * t - 80.f;
         dl->PushClipRect(p, ImVec2(p.x + w, p.y + 8.f), true);
-        dl->AddRectFilled(ImVec2(a, p.y), ImVec2(a + 80.f, p.y + 8.f), Fade(col::accent), 4.f);
+        dl->AddRectFilled(ImVec2(a, p.y), ImVec2(a + 80.f, p.y + 8.f), Fade(col::accent), Corner(4.f));
         dl->PopClipRect();
     } else
         Bar(dl, p, ImVec2(p.x + w, p.y + 8.f), Clamp01(frac), col::accent, col::accentHi, 1.f);
@@ -487,9 +553,9 @@ ListResult List(const char* id, int count, float rowH, float height,
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.f, 0.f));
     ImVec2 outer = ImGui::GetCursorScreenPos();
     ImGui::GetWindowDrawList()->AddRectFilled(outer, ImVec2(outer.x + w, outer.y + height), Fade(col::card),
-                                              12.f);
-    ImGui::GetWindowDrawList()->AddRect(outer, ImVec2(outer.x + w, outer.y + height), Fade(col::border), 12.f,
-                                        0, 1.f);
+                                              Corner(12.f));
+    ImGui::GetWindowDrawList()->AddRect(outer, ImVec2(outer.x + w, outer.y + height), Fade(col::border),
+                                        Corner(12.f), 0, 1.f);
     if (ImGui::BeginChild(id, ImVec2(w, height), false, ImGuiWindowFlags_NoBackground)) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         float rw = ImGui::GetContentRegionAvail().x;
@@ -541,7 +607,8 @@ void Cell(ImDrawList* dl, ImVec2 rowMin, float x, float w, const std::string& s,
 namespace {
 Dialog g_dlg;
 bool g_open = false, g_fresh = false, g_closeReq = false;
-// namespace
+// how tall the contents and the whole dialog were in the last frame
+float g_bodyH = 0.f, g_dlgH = 0.f;
 }  // namespace
 
 void OpenDialog(const Dialog& d) {
@@ -584,11 +651,14 @@ void DrawDialog(ImVec2 display) {
     if (g_fresh) {
         ImGui::OpenPopup(pid);
         g_fresh = false;
+        g_bodyH = g_dlgH = 0.f;
     }
-    ImGui::SetNextWindowPos(ImVec2(display.x * .5f, display.y * .42f), ImGuiCond_Always, ImVec2(.5f, .5f));
+    // a little above the middle, but never past the edges of the window
+    float midY = std::max(display.y * .42f, g_dlgH * .5f + 16.f);
+    ImGui::SetNextWindowPos(ImVec2(display.x * .5f, midY), ImGuiCond_Always, ImVec2(.5f, .5f));
     ImGui::SetNextWindowSize(ImVec2(std::min(g_dlg.width, display.x - 40.f), 0.f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24.f, 22.f));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 14.f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, Corner(14.f));
     ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.f);
     ImGui::PushStyleColor(ImGuiCol_PopupBg, col::cardHi);
     ImGui::PushStyleColor(ImGuiCol_Border, col::borderHi);
@@ -604,8 +674,20 @@ void DrawDialog(ImVec2 display) {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         Txt(dl, F.mid, ImGui::GetCursorScreenPos(), Fade(col::text), g_dlg.title.c_str());
         ImGui::Dummy(ImVec2(inner, F.mid->FontSize + 4.f));
+        // contents that don't fit scroll; the title and the buttons always stay in view
+        float room = std::max(120.f, display.y - 170.f);
+        bool tall = g_bodyH > room;
+        if (tall) {
+            ImGui::BeginChild("##body", ImVec2(inner + 14.f, room), false, ImGuiWindowFlags_NoBackground);
+            L.left.back() = ImGui::GetCursorScreenPos().x;
+        }
+        ImGui::BeginGroup();
         if (g_dlg.body)
             g_dlg.body();
+        ImGui::EndGroup();
+        g_bodyH = ImGui::GetItemRectSize().y;
+        if (tall)
+            ImGui::EndChild();
         ImGui::Dummy(ImVec2(1.f, 6.f));
         bool close = false;
         std::string okLabel = g_dlg.okText ? g_dlg.okText() : g_dlg.ok;
@@ -626,6 +708,7 @@ void DrawDialog(ImVec2 display) {
             close = true;
         L.stack.pop_back();
         L.left.pop_back();
+        g_dlgH = ImGui::GetWindowHeight();
         if (g_closeReq) {
             close = true;
             g_closeReq = false;
@@ -661,8 +744,5 @@ ImU32 LevelColour(const std::string& l) {
     return l == "ok" ? col::good : l == "warn" ? col::warn : l == "error" ? col::accent : col::textDim;
 }
 
-// namespace ui
 }  // namespace ui
-
-// namespace vg
 }  // namespace vg

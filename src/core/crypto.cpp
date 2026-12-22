@@ -19,8 +19,6 @@ const uint32_t K256[64] = {
 inline uint32_t rotr32(uint32_t x, int n) {
     return (x >> n) | (x << (32 - n));
 }
-
-// namespace
 }  // namespace
 
 std::string sha256(const std::string& data) {
@@ -113,8 +111,6 @@ const uint64_t K512[80] = {
 inline uint64_t rotr64(uint64_t x, int n) {
     return (x >> n) | (x << (64 - n));
 }
-
-// namespace
 }  // namespace
 
 std::string sha512(const std::string& data) {
@@ -487,8 +483,7 @@ Consts::Consts() {
     pack25519(enc, Y);
     gf pt[4];
     // unpackneg returns the point with x of parity != sign bit; with sign 0 that is the ODD root, so negate
-    // it for the even one
-    // (D and I are already set; unpackneg only needs those)
+    // it for the even one (D and I are already set; unpackneg only needs those)
     Consts tmp = *this;
     if (unpackneg(pt, enc, tmp) == 0)
         Z(X, gf0, pt[0]);
@@ -503,8 +498,6 @@ const Consts& K() {
 std::string toStr(const u8* p, size_t n) {
     return std::string((const char*)p, n);
 }
-
-// namespace
 }  // namespace
 
 std::string ed25519PublicKey(const std::string& seed) {
@@ -606,5 +599,4 @@ bool ed25519Verify(const std::string& message, const std::string& sig, const std
     return verify32((const u8*)sig.data(), t) == 0;
 }
 
-// namespace vg
 }  // namespace vg

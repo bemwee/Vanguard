@@ -14,7 +14,6 @@ namespace intents {
 constexpr int GUILDS = 1 << 0, GUILD_MEMBERS = 1 << 1, GUILD_MODERATION = 1 << 2, GUILD_VOICE_STATES = 1 << 7,
               GUILD_MESSAGES = 1 << 9, MESSAGE_CONTENT = 1 << 15;
 constexpr int PRIVILEGED = GUILD_MEMBERS | MESSAGE_CONTENT;
-// namespace intents
 }  // namespace intents
 
 // null when the close code is not fatal
@@ -57,9 +56,9 @@ public:
 
     long long latencyMs() const { return latency_.load(); }
 
+    // Discord answers with GUILD_MEMBERS_CHUNK events
     bool requestMembers(const std::string& gid) {
         return sendJson(jobj({{"op", 8}, {"d", jobj({{"guild_id", gid}, {"query", ""}, {"limit", 0}})}}));
-        // Discord answers with GUILD_MEMBERS_CHUNK events
     }
 
     // change status/activity right now
@@ -86,5 +85,4 @@ private:
     Json presence_;
 };
 
-// namespace vg
 }  // namespace vg

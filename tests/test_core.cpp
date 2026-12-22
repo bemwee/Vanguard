@@ -35,8 +35,8 @@ TEST(json_errors) {
     CHECK(Json::parse("\"abc", &err).isNull());
     CHECK(!err.empty());
     CHECK(Json::parse("01", &err).isNull());
-    CHECK(Json::parse(std::string(500, '['), &err).isNull());
     // too deep, no crash
+    CHECK(Json::parse(std::string(500, '['), &err).isNull());
     CHECK(!err.empty());
     CHECK(Json::parse("null", &err).isNull());
     CHECK_EQ(err, "");
@@ -208,10 +208,10 @@ TEST(ed25519_rejects) {
     CHECK(!ed25519Verify(msg, sig, pub.substr(1)));
     std::string zeros(64, '\0');
     CHECK(!ed25519Verify(msg, zeros, pub));
+    // S >= L
     std::string big = sig;
     for (int i = 32; i < 64; i++)
         big[(size_t)i] = (char)0xff;
-    // S >= L
     CHECK(!ed25519Verify(msg, big, pub));
     CHECK_EQ(ed25519Sign(msg, "short"), "");
 }

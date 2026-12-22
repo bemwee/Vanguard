@@ -1,5 +1,6 @@
 #include "cache.h"
 #include <algorithm>
+#include <tuple>
 #include <limits>
 #include "perms.h"
 #include "util.h"
@@ -298,6 +299,19 @@ std::vector<Json> Cache::members(const std::string& gid) const {
     return v;
 }
 
+Json Cache::holders(const std::string& gid, const std::string& rid) const {
+    std::lock_guard<std::mutex> l(mu_);
+    Json out = Json::array();
+    auto it = guilds_.find(gid);
+    if (it == guilds_.end())
+        return out;
+    for (auto& kv : it->second.members)
+        for (const auto& r : kv.second["roles"].arr())
+            if (r.text() == rid)
+                out.push(kv.first);
+    return out;
+}
+
 std::vector<Json> Cache::textChannels(const std::string& gid) const {
     std::vector<Json> v;
     for (auto& c : channels(gid)) {
@@ -305,9 +319,17 @@ std::vector<Json> Cache::textChannels(const std::string& gid) const {
         if (t == 0 || t == 5)
             v.push_back(c);
     }
-    std::stable_sort(v.begin(), v.end(), [](const Json& a, const Json& b) {
-        return a["position"].asInt() < b["position"].asInt();
-    });
+    // the order people see in Discord: channels without a category first, then category by category
+    std::map<std::string, long long> cat;
+    for (auto& c : channels(gid))
+        if (c["type"].asInt() == 4)
+            cat[c["id"].text()] = c["position"].asInt();
+    auto place = [&](const Json& c) {
+        auto it = cat.find(c["parent_id"].text());
+        return std::make_tuple(it == cat.end() ? -1LL : it->second, it == cat.end() ? "" : it->first,
+                               c["position"].asInt());
+    };
+    std::stable_sort(v.begin(), v.end(), [&](const Json& a, const Json& b) { return place(a) < place(b); });
     return v;
 }
 
@@ -465,5 +487,4 @@ std::vector<Json> Cache::guildSummaries() const {
     return out;
 }
 
-// namespace vg
 }  // namespace vg

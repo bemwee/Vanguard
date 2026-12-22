@@ -58,8 +58,6 @@ struct ActState {
     bool busy = false, armed = false;
     std::vector<std::string> templates;
 };
-
-// namespace
 }  // namespace
 
 void OpenActionDialog(App& a, const std::string& gid, const std::string& uid, const std::string& name,
@@ -200,8 +198,6 @@ void OpenActionDialog(App& a, const std::string& gid, const std::string& uid, co
     };
     ui::OpenDialog(d);
 }
-
-// namespace pg
 }  // namespace pg
 
 namespace {
@@ -272,9 +268,7 @@ struct Moderation : PageBase {
             std::vector<std::string> names;
             for (const auto& c : cc)
                 names.push_back(c.second);
-            ImGui::BeginGroup();
             ui::Select("mod.chan", nullptr, chan, names, 220.f);
-            ImGui::EndGroup();
             ImGui::SameLine(0.f, 14.f);
             ImGui::BeginGroup();
             ui::Nudge(6.f);
@@ -345,7 +339,7 @@ struct Moderation : PageBase {
                         DebugPoints()["mod.del#" + std::to_string(i)] =
                             ImVec2((a2.x + b2.x) * .5f, (a2.y + b2.y) * .5f);
                         if (h2)
-                            dl->AddRectFilled(a2, b2, Fade(col::accentDim), 8.f);
+                            dl->AddRectFilled(a2, b2, Fade(col::accentDim), Corner(8.f));
                         DrawIcon(dl, Icon::Close, ImVec2((a2.x + b2.x) * .5f, (a2.y + b2.y) * .5f), 14.f,
                                  Fade(h2 ? col::accentHi : col::textMute), 1.8f);
                         if (del)
@@ -437,10 +431,8 @@ struct ModTools : PageBase {
             bool enter = ui::Input("mt.q", nullptr, query, "ID, @mention or name",
                                    std::max(200.f, ui::Avail() - 150.f), false, true);
             ImGui::SameLine(0.f, 10.f);
-            ImGui::BeginGroup();
             if (ui::Btn("mt.look", "Look up", Icon::Search) || enter)
                 Look(a);
-            ImGui::EndGroup();
             if (who.loading())
                 ui::Note("Looking...", col::textMute);
             if (who.loaded() && who.data().isObj())
@@ -465,11 +457,9 @@ struct ModTools : PageBase {
             std::vector<std::string> ms;
             for (const auto& m : Modes())
                 ms.push_back(m.second);
-            ui::Select("mt.mode", "Delete", mode, ms, std::max(180.f, ui::Avail() - 140.f));
+            ui::Select("mt.mode", "Delete", mode, ms, std::max(140.f, ui::Avail() - 120.f));
             ImGui::SameLine(0.f, 10.f);
-            ImGui::BeginGroup();
             ui::Num("mt.amount", "How many", amount, 1, 1000, 110.f);
-            ImGui::EndGroup();
             ui::Input("mt.extra", nullptr, extra, "person or word (for those two choices)");
             ui::Gap(8.f);
             std::string cid = cc[(size_t)chan].first;
@@ -734,7 +724,7 @@ struct Cases : PageBase {
                     ImU32 kt = KindTone(kd);
                     ImVec2 ks = TextSz(F.small, kd.c_str());
                     ImVec2 a1(mn.x + 120.f, mn.y + 10.f), b1(a1.x + ks.x + 20.f, a1.y + 22.f);
-                    dl->AddRectFilled(a1, b1, Fade(Mix(col::card, kt, 0.2f)), 11.f);
+                    dl->AddRectFilled(a1, b1, Fade(Mix(col::card, kt, 0.2f)), Corner(11.f));
                     TxtC(dl, F.small, a1, b1, Fade(kt), kd.c_str());
                     if (c["expires"].isStr() && !c["expires"].asStr().empty())
                         Txt(dl, F.small, ImVec2(mn.x + 120.f, mn.y + 38.f), Fade(col::textMute),
@@ -746,12 +736,15 @@ struct Cases : PageBase {
                             .c_str());
                     Txt(dl, F.small, ImVec2(mn.x + 250.f, mn.y + 36.f), Fade(col::textMute),
                         c["user_id"].asStr().c_str());
-                    Txt(dl, F.small, ImVec2(mn.x + 250.f + w * 0.2f + 14.f, mn.y + 12.f), Fade(col::textDim),
-                        ("by " + c["moderator"].asStr()).c_str());
-                    Txt(dl, F.small, ImVec2(mn.x + 250.f + w * 0.2f + 14.f, mn.y + 36.f), Fade(col::textDim),
-                        Fit(F.small, c["reason"].asStr().empty() ? "-" : c["reason"].asStr(),
-                            w - (250.f + w * 0.2f + 14.f) - 190.f)
-                            .c_str());
+                    // who and why: left out when the window is too narrow (the details button shows them)
+                    float whyX = 250.f + w * 0.2f + 14.f, whyW = w - whyX - 190.f;
+                    if (whyW > 60.f) {
+                        std::string why = c["reason"].asStr().empty() ? "-" : c["reason"].asStr();
+                        Txt(dl, F.small, ImVec2(mn.x + whyX, mn.y + 12.f), Fade(col::textDim),
+                            Fit(F.small, "by " + c["moderator"].asStr(), whyW).c_str());
+                        Txt(dl, F.small, ImVec2(mn.x + whyX, mn.y + 36.f), Fade(col::textDim),
+                            Fit(F.small, why, whyW).c_str());
+                    }
                     ImVec2 a2(mx.x - 176.f, mn.y + 16.f), b2(mx.x - 56.f, mn.y + 48.f),
                         a3(mx.x - 46.f, mn.y + 16.f), b3(mx.x - 12.f, mn.y + 48.f);
                     bool h2 = false, h3 = false;
@@ -769,11 +762,11 @@ struct Cases : PageBase {
                         ImVec2((a2.x + b2.x) * .5f, (a2.y + b2.y) * .5f);
                     DebugPoints()["cs.edit#" + std::to_string(i)] =
                         ImVec2((a3.x + b3.x) * .5f, (a3.y + b3.y) * .5f);
-                    dl->AddRectFilled(a2, b2, Fade(h2 ? col::cardHi : col::bg), 8.f);
-                    dl->AddRect(a2, b2, Fade(col::border), 8.f, 0, 1.f);
+                    dl->AddRectFilled(a2, b2, Fade(h2 ? col::cardHi : col::bg), Corner(8.f));
+                    dl->AddRect(a2, b2, Fade(col::border), Corner(8.f), 0, 1.f);
                     TxtC(dl, F.small, a2, b2, Fade(col::text), act ? "Revoke" : "Reactivate");
-                    dl->AddRectFilled(a3, b3, Fade(h3 ? col::cardHi : col::bg), 8.f);
-                    dl->AddRect(a3, b3, Fade(col::border), 8.f, 0, 1.f);
+                    dl->AddRectFilled(a3, b3, Fade(h3 ? col::cardHi : col::bg), Corner(8.f));
+                    dl->AddRect(a3, b3, Fade(col::border), Corner(8.f), 0, 1.f);
                     DrawIcon(dl, Icon::List, ImVec2((a3.x + b3.x) * .5f, (a3.y + b3.y) * .5f), 14.f,
                              Fade(col::textDim), 1.6f);
                     if (tg)
@@ -951,9 +944,7 @@ struct AntiRaid : PageBase {
             DNum(d, "ar", "antiraid.joins", "Trip when this many people join...", 2, 100, 100.f);
             Inline("people join within");
             ImGui::SameLine(0.f, 10.f);
-            ImGui::BeginGroup();
             DNum(d, "ar", "antiraid.seconds", "...within (seconds)", 1, 600, 100.f);
-            ImGui::EndGroup();
             ui::Gap(8.f);
             DPick(d, "ar", "antiraid.action", "Then",
                   {{"kick", "Kick them"},
@@ -1033,14 +1024,11 @@ struct AntiRaid : PageBase {
                 ImGui::PushID((int)i);
                 ui::Num((id + ".warns").c_str(), "At warnings", stepWarns[i], 1, 99, 90.f);
                 ImGui::SameLine(0.f, 10.f);
-                ImGui::BeginGroup();
                 ui::Select((id + ".act").c_str(), "Then", stepAct[i], {"Time out", "Kick", "Ban"}, 130.f);
-                ImGui::EndGroup();
                 ImGui::SameLine(0.f, 10.f);
-                ImGui::BeginGroup();
                 ui::Num((id + ".mins").c_str(), "Minutes (timeouts)", stepMins[i], 1, 40320, 100.f);
-                ImGui::EndGroup();
                 ImGui::SameLine(0.f, 10.f);
+                ui::Wrap(120.f);
                 ImGui::BeginGroup();
                 ui::Nudge(18.f);
                 if (ui::Btn((id + ".remove").c_str(), "Remove", Icon::Close, BtnStyle::Ghost)) {
@@ -1164,9 +1152,7 @@ struct AutoModPage : PageBase {
             DSwitch(d, "am", "spam_on", "Fast spam");
             DNum(d, "am", "spam_count", "More than (messages)", 2, 50, 100.f);
             ImGui::SameLine(0.f, 10.f);
-            ImGui::BeginGroup();
             DNum(d, "am", "spam_seconds", "in (seconds)", 1, 120, 100.f);
-            ImGui::EndGroup();
             ui::Gap(8.f);
             DSwitch(d, "am", "dupes_on", "Repeated messages");
             DNum(d, "am", "dupes_count", "Same message this many times in a row", 2, 50, 100.f);
@@ -1207,9 +1193,7 @@ struct AutoModPage : PageBase {
             ui::Gap(8.f);
             DNum(d, "am", "timeout_after", "Time out after (strikes)", 0, 100, 100.f);
             ImGui::SameLine(0.f, 10.f);
-            ImGui::BeginGroup();
             DNum(d, "am", "timeout_minutes", "for (minutes)", 1, 40320, 110.f);
-            ImGui::EndGroup();
             Help("0 turns this step off.");
             ui::Gap(8.f);
             DNum(d, "am", "kick_after", "Kick after (strikes)", 0, 100, 100.f);
@@ -1237,9 +1221,7 @@ struct AutoModPage : PageBase {
             bool enter = ui::Input("am.test", nullptr, test, "Type a message to test the rules...",
                                    std::max(120.f, ui::Avail() - 130.f), false, true);
             ImGui::SameLine(0.f, 10.f);
-            ImGui::BeginGroup();
             bool go = ui::Btn("am.testgo", "Test", Icon::Bolt, BtnStyle::Ghost);
-            ImGui::EndGroup();
             if (go || enter)
                 Query(a, "automodTest", jobj({{"gid", gid}, {"settings", d.v}, {"text", test}}),
                       [this](const Json& r) {
@@ -1340,8 +1322,8 @@ struct ModButtons : PageBase {
             ImDrawList* dl = ImGui::GetWindowDrawList();
             ImVec2 p = ImGui::GetCursorScreenPos();
             float ww = ui::Avail();
-            dl->AddRectFilled(p, ImVec2(p.x + ww, p.y + 122.f), Fade(col::bg), 10.f);
-            dl->AddRect(p, ImVec2(p.x + ww, p.y + 122.f), Fade(col::border), 10.f, 0, 1.f);
+            dl->AddRectFilled(p, ImVec2(p.x + ww, p.y + 122.f), Fade(col::bg), Corner(10.f));
+            dl->AddRect(p, ImVec2(p.x + ww, p.y + 122.f), Fade(col::border), Corner(10.f), 0, 1.f);
             Txt(dl, F.body, ImVec2(p.x + 14.f, p.y + 10.f), Fade(col::text), "Moderation Panel");
             Txt(dl, F.small, ImVec2(p.x + 14.f, p.y + 32.f), Fade(col::textMute),
                 "Staff only. Replies are only visible to you.");
@@ -1356,7 +1338,7 @@ struct ModButtons : PageBase {
                     x = p.x + 14.f;
                     y += 30.f;
                 }
-                dl->AddRectFilled(ImVec2(x, y), ImVec2(x + tw, y + 24.f), Fade(col::accentDim), 6.f);
+                dl->AddRectFilled(ImVec2(x, y), ImVec2(x + tw, y + 24.f), Fade(col::accentDim), Corner(6.f));
                 TxtC(dl, F.small, ImVec2(x, y), ImVec2(x + tw, y + 24.f), Fade(col::text), n);
                 x += tw + 6.f;
             }
@@ -1460,7 +1442,6 @@ struct Slash : PageBase {
     }
 };
 
-// namespace
 }  // namespace
 
 std::unique_ptr<PageBase> MakeModPage(Page p) {
@@ -1484,5 +1465,4 @@ std::unique_ptr<PageBase> MakeModPage(Page p) {
     }
 }
 
-// namespace vg
 }  // namespace vg

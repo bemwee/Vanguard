@@ -17,6 +17,16 @@ static std::map<std::string, std::string> parseQuery(const std::string& qs) {
 HttpResponse Discord::http(const HttpRequest& req) {
     std::lock_guard<std::recursive_mutex> lock(mu);
     std::string url = req.url;
+    auto file = files.find(url);
+    if (file != files.end()) {
+        HttpResponse r;
+        r.status = 200;
+        r.headers = {{"content-length", std::to_string(file->second.size())}};
+        if (req.method == "GET")
+            r.body = file->second;
+        log.push_back(req.method + " " + url);
+        return r;
+    }
     size_t p = url.find("/api/v10");
     if (p == std::string::npos)
         return reply(404, Json());
@@ -190,6 +200,44 @@ HttpResponse Discord::route(const HttpRequest& req, const std::string& m, const 
         return reply(200, g);
     }
 
+    // Webhooks
+    if (s[0] == "channels" && s.size() == 3 && s[2] == "webhooks" && m == "POST") {
+        std::string id = newId();
+        webhooks[id] = s[1];
+        return reply(200, jobj({{"id", id}, {"token", "hooktoken"}}));
+    }
+    if (s[0] == "webhooks" && s.size() == 3 && webhooks.count(s[1])) {
+        if (m == "DELETE") {
+            webhooks.erase(s[1]);
+            return reply(204);
+        }
+        Json b = body;
+        long long files_ = 0;
+        if (b.isNull()) {
+            // a file upload: the JSON is the first part
+            size_t from = req.body.find("\r\n\r\n") + 4;
+            b = Json::parse(req.body.substr(from, req.body.find("\r\n--", from) - from));
+            for (size_t at = 0; (at = req.body.find("name=\"files[", at)) != std::string::npos; at++)
+                files_++;
+        }
+        if (contains(lower(b["username"].asStr()), "discord"))
+            return err(400, 50035, "Username cannot contain discord");
+        std::string id =
+            std::to_string(((unsigned long long)(nowSec() * 1000.0) + 4000 - 1420070400000ULL) << 22 |
+                           (unsigned long long)(nextId++ & 0x3FFFFF));
+        Json at = Json::array();
+        for (long long i = 0; i < files_; i++)
+            at.push(jobj({{"url", "https://cdn.discordapp.com/new/" + id + "/" + std::to_string(i)}}));
+        b["id"] = id;
+        b["channel_id"] = webhooks[s[1]];
+        b["webhook_id"] = s[1];
+        b["attachments"] = at;
+        hooked.push_back(b);
+        return reply(200, b);
+    }
+    if (s[0] == "attachments")
+        return reply(200, jobj({{"refreshed_urls", jarr({jobj({{"refreshed", ""}})})}}));
+
     // Channels
     if (s[0] == "channels" && s.size() >= 2) {
         std::string cid = s[1];
@@ -317,6 +365,35 @@ HttpResponse Discord::route(const HttpRequest& req, const std::string& m, const 
             j["approximate_member_count"] = (long long)g.members.size();
             return reply(200, j);
         }
+        if (s.size() == 3 && s[2] == "audit-logs") {
+            Json a = Json::array();
+            for (const Json& x : audit)
+                if (x["action_type"].text() == qv("action_type"))
+                    a.push(x);
+            return reply(200, jobj({{"audit_log_entries", a}}));
+        }
+        if (s.size() == 3 && m == "PATCH" && (s[2] == "channels" || s[2] == "roles")) {
+            (s[2] == "roles" ? roleOrder : channelOrder) = body;
+            for (const Json& x : body.arr())
+                for (Json& y : s[2] == "roles" ? g.roles : g.channels)
+                    if (y["id"].asStr() == x["id"].asStr())
+                        y["position"] = x["position"];
+            return s[2] == "roles" ? reply(200, body) : reply(204);
+        }
+        if (s.size() == 4 && s[2] == "roles")
+            for (size_t i = 0; i < g.roles.size(); i++) {
+                if (g.roles[i]["id"].asStr() != s[3])
+                    continue;
+                if (m == "PATCH") {
+                    for (auto& k : body.keys())
+                        g.roles[i][k] = body[k];
+                    return reply(200, g.roles[i]);
+                }
+                if (m == "DELETE") {
+                    g.roles.erase(g.roles.begin() + (long)i);
+                    return reply(204);
+                }
+            }
         if (s.size() == 3 && s[2] == "channels") {
             if (m == "GET") {
                 Json a = Json::array();
@@ -579,8 +656,6 @@ private:
     Discord* d_;
     bool closed_ = false;
 };
-
-// namespace
 }  // namespace
 
 std::unique_ptr<WebSocket> Discord::openSocket(const std::string& url, std::string& err_) {
@@ -593,5 +668,4 @@ std::unique_ptr<WebSocket> Discord::openSocket(const std::string& url, std::stri
     return std::unique_ptr<WebSocket>(new FakeWs(this));
 }
 
-// namespace fake
 }  // namespace fake

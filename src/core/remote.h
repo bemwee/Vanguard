@@ -42,8 +42,5 @@ private:
     Net* net_;
 };
 
-// namespace remote
 }  // namespace remote
-
-// namespace vg
 }  // namespace vg

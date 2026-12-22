@@ -169,9 +169,9 @@ TEST(mod_csv_and_reason_helpers) {
 static Json guildWith() {
     Json g = jobj({{"id", "1"}, {"name", "Test"}, {"owner_id", "10"}, {"member_count", 3}});
     // view channel
-    // manage messages
     g["roles"] = jarr(
         {jobj({{"id", "1"}, {"name", "@everyone"}, {"position", 0}, {"permissions", "1024"}}),
+         // manage messages
          jobj({{"id", "2"}, {"name", "Mod"}, {"position", 5}, {"permissions", "8192"}}),
          jobj({{"id", "3"}, {"name", "Admin"}, {"position", 9}, {"permissions", "8"}}),
          jobj({{"id", "4"}, {"name", "Muted"}, {"position", 2}, {"permissions", "0"}, {"managed", true}})});
@@ -221,10 +221,10 @@ TEST(cache_guild_create_lookups_and_events) {
     CHECK_EQ(c.member("1", "11")["user"]["username"].asStr(), "mod");
     CHECK(c.member("1", "99").isNull());
     CHECK(c.member("9", "11").isNull());
+    // sorted by position, voice left out
     auto tc = c.textChannels("1");
     CHECK_EQ(tc.size(), (size_t)2);
     CHECK_EQ(tc[0]["name"].asStr(), "rules");
-    // sorted by position, voice left out
     CHECK_EQ(tc[1]["name"].asStr(), "general");
     CHECK_EQ(c.channels("1").size(), (size_t)3);
     CHECK_EQ(c.roles("1").size(), (size_t)4);
@@ -271,16 +271,16 @@ TEST(cache_guild_create_lookups_and_events) {
     CHECK_EQ(c.role("1", "7")["name"].asStr(), "VIPs");
     c.apply("GUILD_MEMBER_UPDATE",
             jobj({{"guild_id", "1"}, {"user", jobj({{"id", "11"}})}, {"roles", jarr({"2", "7"})}}));
+    // removed from members too
     c.apply("GUILD_ROLE_DELETE", jobj({{"guild_id", "1"}, {"role_id", "7"}}));
     CHECK(c.role("1", "7").isNull());
-    // removed from members too
     CHECK_EQ(c.member("1", "11")["roles"].size(), (size_t)1);
     // guild update + delete
     c.apply("GUILD_UPDATE", jobj({{"id", "1"}, {"name", "Renamed"}, {"owner_id", "12"}}));
     CHECK_EQ(c.guildName("1"), "Renamed");
     CHECK_EQ(c.ownerId("1"), "12");
-    c.apply("GUILD_DELETE", jobj({{"id", "1"}, {"unavailable", true}}));
     // an outage keeps it
+    c.apply("GUILD_DELETE", jobj({{"id", "1"}, {"unavailable", true}}));
     CHECK(c.hasGuild("1"));
     c.apply("GUILD_DELETE", jobj({{"id", "1"}}));
     CHECK(!c.hasGuild("1"));
@@ -338,11 +338,11 @@ TEST(cache_permissions_and_overwrites) {
     Cache c;
     Json g = guildWith();
     // @everyone can't view #general
-    // ...but Mod can
-    // member 13 may send
     g["channels"].arrMut()[0]["permission_overwrites"] =
         jarr({jobj({{"id", "1"}, {"type", 0}, {"allow", "0"}, {"deny", "1024"}}),
+              // ...but Mod can
               jobj({{"id", "2"}, {"type", 0}, {"allow", "1024"}, {"deny", "0"}}),
+              // member 13 may send
               jobj({{"id", "13"}, {"type", 1}, {"allow", "2048"}, {"deny", "0"}})});
     c.apply("GUILD_CREATE", g);
     Json plain = jobj({{"user", jobj({{"id", "50"}})}, {"roles", Json::array()}});
@@ -353,9 +353,9 @@ TEST(cache_permissions_and_overwrites) {
     CHECK(hasPerm(c.perms("1", mod, "20"), P::VIEW_CHANNEL));
     CHECK(hasPerm(c.perms("1", mod, "20"), P::MANAGE_MESSAGES));
     CHECK(!hasPerm(c.perms("1", mod), P::BAN_MEMBERS));
+    // admin + owner see everything
     Json adm = c.member("1", "12");
     CHECK(c.perms("1", adm, "20") == kAllPerms);
-    // admin + owner see everything
     CHECK(c.perms("1", c.member("1", "10")) == kAllPerms);
     Json m13 = jobj({{"user", jobj({{"id", "13"}})}, {"roles", Json::array()}});
     CHECK(hasPerm(c.perms("1", m13, "20"), P::SEND_MESSAGES));
@@ -379,11 +379,11 @@ TEST(store_settings_and_persistence) {
         CHECK_EQ(s.getGs("2", "x").asStr(), "other");
         CHECK(!s.getGs("0", "archive", true).asBool(true));
     }
+    // survives a restart
     {
         Store s(dir);
         CHECK_EQ(s.getGs("1", "x")["a"].asInt(), 1LL);
         CHECK(!s.getGs("0", "archive", true).asBool(true));
-        // survives a restart
     }
 }
 
@@ -401,20 +401,20 @@ TEST(store_cases_numbering_queries_and_warns) {
     a.reason = "again";
     Json c2 = s.addCase("1", a);
     CHECK_EQ(c2["case_no"].asInt(), 2LL);
+    // numbers are per server
     CaseInput o;
     o.userId = "6";
     o.userName = "amy";
     o.action = "kick";
     o.moderator = "Panel";
     CHECK_EQ(s.addCase("1", o)["case_no"].asInt(), 3LL);
-    // numbers are per server
     CHECK_EQ(s.addCase("2", o)["case_no"].asInt(), 1LL);
     CHECK_EQ(s.caseCount("1"), (size_t)3);
     CHECK_EQ(s.getCase("1", 2)["reason"].asStr(), "again");
     CHECK(s.getCase("1", 99).isNull());
+    // newest first
     auto all = s.listCases("1");
     CHECK_EQ(all.size(), (size_t)3);
-    // newest first
     CHECK_EQ(all[0]["case_no"].asInt(), 3LL);
     CaseQuery q;
     q.userId = "5";
@@ -476,8 +476,8 @@ TEST(store_tempbans_due_and_closing) {
     CHECK(s.dueCases(isoUtc(nowSec() + 7200)).size() == 3);
     s.setCaseActive("1", c1["case_no"].asInt(), false);
     CHECK_EQ(s.dueCases().size(), (size_t)1);
-    s.closeTempbans("1", "5", c2["case_no"].asInt());
     // keeps the newest
+    s.closeTempbans("1", "5", c2["case_no"].asInt());
     CHECK_EQ(s.getCase("1", c2["case_no"].asInt())["active"].asInt(), 1LL);
     s.closeTempbans("1", "5");
     CHECK_EQ(s.getCase("1", c2["case_no"].asInt())["active"].asInt(), 0LL);
@@ -517,10 +517,10 @@ TEST(store_notes_messages_actions_and_housekeeping) {
                             {"author_id", "5"},
                             {"ts", isoUtc()},
                             {"content", "other guild"}}));
+        // oldest first
         CHECK_EQ(s.messageCount("1"), (size_t)5);
         CHECK_EQ(s.messageCount(), (size_t)6);
         CHECK_EQ(s.messages("1").size(), (size_t)5);
-        // oldest first
         CHECK_EQ(s.messages("1")[0]["id"].asStr(), "101");
         MessageQuery q;
         q.channelId = "20";
@@ -562,8 +562,8 @@ TEST(store_notes_messages_actions_and_housekeeping) {
         CHECK_EQ(st.actions, (size_t)2);
         s.flush();
     }
+    // everything survives a restart, including edits and the deleted flag
     {
-        // everything survives a restart, including edits and the deleted flag
         Store s(dir);
         CHECK_EQ(s.messageCount(), (size_t)6);
         CHECK(s.getMessage("102")["deleted"].asBool());

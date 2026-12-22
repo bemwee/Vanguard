@@ -46,9 +46,9 @@ TEST(kit_makes_keys) {
     CHECK(contains(log[3], "lifetime"));
     CHECK_EQ(k.kit.issuedKeys(2).size(), 2u);
     CHECK(contains(k.kit.issuedKeys(2)[1], "cofounder"));
+    // no log wanted, none written
     KitRig fresh;
     fresh.kit.issuedLog = "";
-    // no log wanted, none written
     CHECK(fresh.kit.issuedKeys().empty());
     fresh.kit.makeKeys(sp);
     CHECK(!fileExists(fresh.td.file("issued_keys.txt")));
@@ -298,8 +298,8 @@ TEST(kit_ban_refusals) {
     k.gh.canPush = false;
     CHECK(contains(errOf([&] { k.kit.ban("VM-0123456789AB", -1, ""); }), "isn't allowed"));
     k.gh.canPush = true;
-    k.gh.conflictOnNextPut = 1;
     // a clash is retried once
+    k.gh.conflictOnNextPut = 1;
     CHECK_EQ(k.kit.ban("VM-0123456789AB", -1, "")["machines"].size(), 1u);
 }
 
@@ -394,8 +394,8 @@ TEST(kit_publish_refuses_bad_files) {
     k.kit.maxExeBytes = 1000;
     CHECK(contains(errOf([&] { k.kit.publish(k.writeExe(fakeExe("12.0.1")), ""); }), "bigger than"));
     k.kit.maxExeBytes = 90LL * 1024 * 1024;
-    CHECK(k.gh.releases.empty());
     // nothing was sent to GitHub for any of those
+    CHECK(k.gh.releases.empty());
     CHECK(k.gh.log.empty());
     // allowed when the owner turns the Windows check off (a Linux build)
     std::string elf = fakeExe("12.0.1");
@@ -519,8 +519,8 @@ TEST(updater_finds_new_versions) {
     CHECK(info.reason.empty());
     u.up.version = "12.0.1";
     CHECK(!u.up.check().available);
-    u.up.version = "garbage";
     // an unreadable own version never "updates"
+    u.up.version = "garbage";
     CHECK(!u.up.check().available);
 }
 
@@ -530,9 +530,9 @@ TEST(updater_odd_releases) {
     UpdateInfo odd = u.up.check();
     CHECK(!odd.available);
     CHECK(contains(odd.reason, "odd version name"));
+    // no signature file yet
     UpRig v;
     std::string exe = fakeExe("12.0.1");
-    // no signature file yet
     v.gh.addRelease("v12.0.1", exe, "");
     UpdateInfo nosig = v.up.check();
     CHECK(!nosig.available);
@@ -541,9 +541,9 @@ TEST(updater_odd_releases) {
     UpRig w;
     w.gh.addRelease("v12.0.1", "", signExe(exe));
     CHECK(contains(w.up.check().reason, "not attached"));
+    // assets that live somewhere else
     UpRig x;
     x.release("v12.0.1", "12.0.1");
-    // assets that live somewhere else
     x.gh.downloadBase = "https://evil.example/files";
     CHECK(contains(errOf([&] { x.up.check(); }), "does not trust"));
     UpRig y;
@@ -623,12 +623,12 @@ TEST(updater_downloads_and_verifies) {
 }
 
 TEST(updater_refuses_strangers_and_mismatches) {
-    UpRig a;
     // uploaded by somebody without the owner's key
+    UpRig a;
     a.release("v12.0.1", "12.0.1", kOtherSeed);
     CHECK(contains(errOf([&] { a.up.download(a.up.check()); }), "signature is wrong"));
-    UpRig b;
     // signed, but not the version it announces
+    UpRig b;
     b.release("v12.0.1", "12.0.2");
     CHECK(contains(errOf([&] { b.up.download(b.up.check()); }), "does not match"));
     UpRig c;
@@ -645,9 +645,9 @@ TEST(updater_refuses_strangers_and_mismatches) {
     // the app got updated meanwhile
     e.up.version = "12.0.1";
     CHECK(contains(errOf([&] { e.up.download(info); }), "not newer"));
+    // the real key built into the app never trusts the test pair
     UpRig f;
     f.release("v12.0.1", "12.0.1");
-    // the real key built into the app never trusts the test pair
     f.up.publicKeyHex = license::kPublicKeyHex;
     CHECK(contains(errOf([&] { f.up.download(f.up.check()); }), "signature is wrong"));
 }
@@ -661,8 +661,8 @@ TEST(updater_installs_with_a_way_back) {
     std::string now, old;
     readFile(exePath, now);
     readFile(Updater::oldPath(exePath), old);
-    CHECK(now == newExe);
     // the old program is kept as Vanguard.old.exe
+    CHECK(now == newExe);
     CHECK(old == oldExe);
     CHECK(!fileExists(Updater::newPath(exePath)));
     // a second update replaces the old backup
@@ -680,8 +680,8 @@ TEST(updater_installs_with_a_way_back) {
     CHECK(!fileExists(Updater::newPath(exePath)));
     CHECK(!fileExists(Updater::oldPath(exePath)));
     CHECK(fileExists(exePath));
-    Updater::cleanup("");
     // nothing to tidy: nothing happens
+    Updater::cleanup("");
     Updater::cleanup(u.td.file("not-there.exe"));
     CHECK_EQ(Updater::oldPath("C:\\x\\Vanguard.exe"), "C:\\x\\Vanguard.old.exe");
     CHECK_EQ(Updater::newPath("C:\\x\\Vanguard.exe"), "C:\\x\\Vanguard.new.exe");
@@ -696,10 +696,10 @@ TEST(updater_install_undoes_itself_when_something_fails) {
     writeFile(exePath, oldExe);
     std::string now;
     int calls = 0;
+    // Windows refuses to move the running program
     u.up.renamer = [&](const std::string&, const std::string&) {
         calls++;
         return false;
-        // Windows refuses to move the running program
     };
     CHECK(contains(errOf([&] { u.up.install(newExe, exePath, "12.0.1"); }),
                    "won't let Vanguard replace itself"));
@@ -709,17 +709,17 @@ TEST(updater_install_undoes_itself_when_something_fails) {
     CHECK(!fileExists(Updater::oldPath(exePath)));
     CHECK_EQ(calls, 1);
     calls = 0;
+    // the second step fails
     u.up.renamer = [&](const std::string& a, const std::string& b) {
         calls++;
         if (calls == 2) {
             return false;
         }
         return renameFile(a, b);
-        // the second step fails
     };
     CHECK(contains(errOf([&] { u.up.install(newExe, exePath, "12.0.1"); }), "undone"));
-    readFile(exePath, now);
     // the old program is back in its place
+    readFile(exePath, now);
     CHECK(now == oldExe);
     CHECK(!fileExists(Updater::newPath(exePath)));
     CHECK(!fileExists(Updater::oldPath(exePath)));
@@ -795,14 +795,14 @@ TEST(licensestate_refuses_bad_keys) {
         contains(errOf([&] { l.st.activate(license::makeKey(kOtherSeed, 1, 0, 0, 1), now); }), "not valid"));
     CHECK(contains(errOf([&] { l.st.activate(license::makeKey(kSeed, 1, 0, (long long)now - 10, 1), now); }),
                    "expired"));
-    CHECK_EQ(l.cfg.secretGet("license_key"), "");
     // none of those got saved
+    CHECK_EQ(l.cfg.secretGet("license_key"), "");
     CHECK(!l.st.premium(now));
     std::string good = license::makeKey(kSeed, 1, 0, (long long)now + 100, 2);
     l.st.activate(good, now);
     CHECK(contains(errOf([&] { l.st.activate("VNGD-AAAA-1111", now); }), "typo"));
-    CHECK_EQ(l.cfg.secretGet("license_key"), good);
     // a failed try keeps the working key
+    CHECK_EQ(l.cfg.secretGet("license_key"), good);
     CHECK(l.st.premium(now));
     // a broken stored key (edited by hand) is just "not active", never a crash
     l.cfg.secretSet("license_key", "VNGD-BROKEN");

@@ -109,7 +109,7 @@ TEST(config_excluded_and_reset) {
     c.set("options.dry_run", Json(true));
     c.set("client_id", Json("42"));
     CHECK(c.reset());
-    CHECK(!c.flag("options.dry_run"));
     // logins/servers kept
+    CHECK(!c.flag("options.dry_run"));
     CHECK_EQ(c.str("client_id"), "42");
 }

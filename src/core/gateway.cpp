@@ -316,5 +316,4 @@ void Gateway::run() {
     }
 }
 
-// namespace vg
 }  // namespace vg

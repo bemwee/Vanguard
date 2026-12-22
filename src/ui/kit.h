@@ -18,6 +18,9 @@ void BeginFrame(float contentWidth);
 float Avail();
 // like Avail() but only what is left of the row (after a SameLine)
 float Room();
+// after SameLine(): starts a new line when something w wide would stick out of the card. Buttons, switches
+// and fields do this by themselves.
+void Wrap(float w);
 
 // Text
 void Title(const char* title, const char* sub = nullptr);
@@ -29,6 +32,10 @@ void Text(const std::string& t, ImU32 c = col::text, ImFont* f = nullptr, float 
 void Note(const std::string& t, ImU32 c = col::textDim);
 // one line, cut to fit (ids, paths)
 void Mono(const std::string& t, ImU32 c = col::textDim);
+// "Hide private things while I stream": keys, IDs and folders are not drawn (Mono() does this by itself)
+void SetHidden(bool on);
+bool Hidden();
+std::string Private(const std::string& s);
 void Gap(float px = 10.f);
 // move the next thing down by exactly px (unlike Gap, no extra item spacing)
 void Nudge(float px);
@@ -109,8 +116,5 @@ std::string When(double ts);
 std::string Ago(double ts);
 ImU32 LevelColour(const std::string& level);
 
-// namespace ui
 }  // namespace ui
-
-// namespace vg
 }  // namespace vg

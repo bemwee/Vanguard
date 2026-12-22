@@ -620,10 +620,9 @@ Json Moderator::lockChannel(const std::string& gid, const std::string& cid, bool
                 e_.store.setGs(gid, "lock_one", one);
             }
         } else {
+            // was "everyone may write here" set on purpose before it was locked? then it comes back
             auto& all = e_.raid.lockPrev(gid);
-            // was "everyone may write here" set on purpose before it was locked?
             auto it = all.find(cid);
-            // then it comes back
             bool allow = one.has(cid) ? one[cid].asInt() == 1 : it != all.end() && it->second == 1;
             setEveryoneSend(gid, ch, allow ? 1 : -1, by);
             if (it != all.end()) {
@@ -664,6 +663,7 @@ Json Moderator::lockdown(const std::string& gid, bool lock, const std::string& b
     bool known = !memory.empty();
     long long n = 0, failed = 0;
 
+    // remembered on disk: a restart must not open channels that were read-only before
     struct Save {
         Raid& r;
         const std::string& g;
@@ -674,8 +674,6 @@ Json Moderator::lockdown(const std::string& gid, bool lock, const std::string& b
             } catch (...) {
             }
         }
-
-        // remembered on disk: a restart must not open channels that were read-only before
     } save{e_.raid, gid};
 
     for (const Json& ch : e_.cache.textChannels(gid)) {
@@ -790,5 +788,4 @@ Json Moderator::userInfo(const std::string& gid, const std::string& uid) {
     return info;
 }
 
-// namespace vg
 }  // namespace vg

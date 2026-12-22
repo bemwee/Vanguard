@@ -76,8 +76,5 @@ inline bool hasRole(const Json& member, const std::string& rid) {
     return false;
 }
 
-// namespace modutil
 }  // namespace modutil
-
-// namespace vg
 }  // namespace vg

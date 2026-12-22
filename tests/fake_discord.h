@@ -28,9 +28,8 @@ public:
     mutable std::recursive_mutex mu;
     std::string botToken = "BOTTOKEN_" + std::string(40, 'x');
     std::string botId = "900";
-    // more tokens that Discord also accepts for the same bot (a second
+    // more tokens that Discord also accepts for the same bot (a second saved bot in the Bots page)
     std::set<std::string> altTokens;
-    // saved bot in the Bots page)
     std::map<std::string, Guild> guilds;
     // known users
     std::map<std::string, Json> users;
@@ -58,6 +57,16 @@ public:
     std::set<std::string> inVoice;
     // last body of PUT /applications/{id}/commands
     Json commandsRegistered;
+    // address -> contents (attachments on Discord's file server)
+    std::map<std::string, std::string> files;
+    // webhook id -> channel, and everything posted through one: {channel_id, username, content, avatar_url,
+    // files...}
+    std::map<std::string, std::string> webhooks;
+    std::vector<Json> hooked;
+    // what GET .../audit-logs answers
+    std::vector<Json> audit;
+    // the last PATCH of all channel / role positions
+    Json channelOrder, roleOrder;
     // last X-Audit-Log-Reason per "METHOD path"
     std::map<std::string, Json> auditLast;
     // next N requests answer 429 / 500
@@ -210,5 +219,4 @@ private:
                        const std::string& auth);
 };
 
-// namespace fake
 }  // namespace fake

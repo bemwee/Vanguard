@@ -19,6 +19,7 @@ struct Controller::Impl {
     static void addRestore(ActionTable& t);
     static void addApp(ActionTable& t);
     static void addOwner(ActionTable& t);
+    static void addAccount(ActionTable& t);
 
     // Logging + task runner (the restore tools: one job at a time)
     mutable std::mutex lm;
@@ -62,8 +63,8 @@ struct Controller::Impl {
         return snapP;
     }
 
-    std::unique_ptr<Api> verifyApi;
     // rev goes up whenever something the pages show has changed
+    std::unique_ptr<Api> verifyApi;
     std::atomic<long long> rev{1};
     std::vector<Json> guilds, targetChannels;
     bool targetLoaded = false;
@@ -120,6 +121,10 @@ struct Controller::Impl {
     Json installUpdate();
     Json updateView();
 
+    // Who is using Vanguard
+    std::unique_ptr<Accounts> accounts;
+    Json accountView();
+
     // Owner panel
     owner::OwnerConfig ownerCfg;
     bool ownerLoaded = false;
@@ -159,5 +164,4 @@ std::string pstr(const Json& p, const char* k, size_t max = 4000);
 bool pbool(const Json& p, const char* k, bool d = false);
 long long pint(const Json& p, const char* k, long long d, long long lo, long long hi);
 
-// namespace vg
 }  // namespace vg

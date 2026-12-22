@@ -104,17 +104,17 @@ static bool goodName(const std::string& n) {
 
 TEST(slash_definitions_are_valid_for_discord) {
     auto defs = interactions::definitions();
-    CHECK_EQ(defs.size(), (size_t)47);
+    CHECK_EQ(defs.size(), (size_t)51);
     CHECK(defs.size() <= 100);
     std::set<std::string> names;
     for (const Json& d : defs.arr()) {
+        // right-click commands: spaces allowed, no description
         std::string n = d["name"].asStr();
         if (d["type"].asInt(1) != 1) {
             CHECK(!n.empty() && n.size() <= 32);
             CHECK(!d.has("description"));
             CHECK(!d.has("options"));
             continue;
-            // right-click commands: spaces allowed, no description
         }
         CHECK(goodName(n));
         CHECK(names.insert(n).second);
@@ -126,9 +126,9 @@ TEST(slash_definitions_are_valid_for_discord) {
             CHECK(goodName(o["name"].asStr()));
             CHECK(!o["description"].asStr().empty() && o["description"].asStr().size() <= 100);
             CHECK(o["type"].asInt() >= 3 && o["type"].asInt() <= 8);
+            // Discord: required options come first
             if (!o["required"].asBool())
                 seenOptional = true;
-            // Discord: required options come first
             else
                 CHECK(!seenOptional);
         }
@@ -140,7 +140,7 @@ TEST(slash_definitions_are_valid_for_discord) {
           "unlockdown", "raidmode", "stats",      "automod", "help",       "reason",     "watch",
           "unwatch",    "modstats", "snipe",      "say",     "vmute",      "vunmute",    "vdeafen",
           "vundeafen",  "vkick",    "vmove",      "massban", "cleanjoins", "serverinfo", "report",
-          "suggest",    "tag",      "ticket"})
+          "suggest",    "tag",      "ticket",     "rebuild"})
         CHECK(names.count(c));
     CHECK_EQ(interactions::commands().size() + 2, defs.size());
 }
@@ -159,19 +159,25 @@ TEST(slash_permissions_and_basic_replies) {
     CHECK_EQ(r.E().store.caseCount("1"), (size_t)1);
     CHECK_EQ(r.E().store.getCase("1", 1)["moderator"].asStr(), "modguy");
     CHECK_EQ(r.E().store.getCase("1", 1)["source"].asStr(), "slash");
+    // "thinking..." first: Discord only waits 3 seconds
     CHECK_EQ(firstBody(r)["type"].asInt(), 5LL);
     CHECK_EQ(firstBody(r)["data"]["flags"].asInt(), 64LL);
-    // "thinking..." first: Discord only waits 3 seconds
     CHECK(lastBody(r)["allowed_mentions"]["parse"].isArr());
+    // everyone sees what they may use
     {
-        std::string h = run(r, slash(r, "21", "help"));
+        run(r, slash(r, "21", "help"));
+        std::string h = card(r)["description"].asStr();
         CHECK(contains(h, "/report"));
         CHECK(!contains(h, "/warn`"));
-        h = run(r, slash(r, "10", "help"));
+        run(r, slash(r, "10", "help"));
+        h = card(r)["description"].asStr();
         CHECK(contains(h, "/warn`"));
         CHECK(contains(h, "/lockdown"));
-        CHECK(h.size() <= 2000);
-        // everyone sees what they may use
+        // every command is there, and nothing was cut off
+        for (const auto& c : interactions::commands())
+            CHECK(contains(h, "`/" + std::string(c.name) + "` "));
+        CHECK(h.size() < 4096);
+        CHECK(!r.lastReply()["body"]["data"].isNull());
     }
     CHECK(contains(run(r, slash(r, "21", "nonsense")), "do not know that command"));
     Json dm = slash(r, "11", "warn", {{"member", "21"}});
@@ -336,15 +342,15 @@ TEST(slash_helper_roles_extend_permissions) {
     r.E().store.setGs("1", "buttons", jobj({{"roles", "helper, Other"}}));
     CHECK(contains(run(r, slash(r, "25", "warn", {{"member", "21"}, {"reason", "x"}})), "Warned alice"));
     CHECK(contains(run(r, slash(r, "25", "timeout", {{"member", "21"}, {"minutes", 5}})), "Timed out"));
-    CHECK(contains(run(r, slash(r, "25", "lockdown")), "don't have permission"));
     // server-wide powers never come from helper roles
+    CHECK(contains(run(r, slash(r, "25", "lockdown")), "don't have permission"));
     CHECK(contains(run(r, slash(r, "25", "automod", {{"enabled", true}})), "don't have permission"));
     CHECK(contains(run(r, slash(r, "25", "warn", {{"member", "22"}, {"reason", "x"}})), "Warned"));
     // removing people always needs the real Discord permission
     for (const char* c : {"kick", "ban"})
         CHECK(contains(run(r, slash(r, "25", c, {{"member", "22"}})), "don't have permission"));
-    r.E().store.setGs("1", "buttons", jobj({{"roles", "95"}}));
     // a role ID works as well as a name
+    r.E().store.setGs("1", "buttons", jobj({{"roles", "95"}}));
     CHECK(contains(run(r, slash(r, "25", "warn", {{"member", "22"}, {"reason", "x"}})), "Warned"));
 }
 
@@ -354,10 +360,10 @@ TEST(slash_api_failures_become_friendly_replies) {
     r.d.failContains = "PUT /guilds/1/bans";
     std::string t = run(r, slash(r, "11", "ban", {{"member", "21"}}));
     r.d.failContains.clear();
+    // nothing is logged for a ban that did not happen
     CHECK(contains(t, "\xE2\x9D\x8C"));
     CHECK(contains(t, "Missing permissions"));
     CHECK(!r.banned("21"));
-    // nothing is logged for a ban that did not happen
     CHECK_EQ(r.E().store.caseCount("1"), (size_t)0);
     r.d.failContains = "PATCH /guilds/1/members";
     CHECK(contains(run(r, slash(r, "11", "timeout", {{"member", "21"}, {"minutes", 5}})),
@@ -416,8 +422,8 @@ TEST(modbuttons_click_opens_form_or_acts) {
     Json b = lastBody(r);
     CHECK_EQ(b["type"].asInt(), 9LL);
     CHECK_EQ(b["data"]["custom_id"].asStr(), "sh_modal:ban");
-    CHECK(contains(run(r, click(r, "21", "sh_panel:ban")), "don't have permission"));
     // a mod may not flip auto-mod (manage server)
+    CHECK(contains(run(r, click(r, "21", "sh_panel:ban")), "don't have permission"));
     CHECK(contains(run(r, click(r, "11", "sh_panel:automod")), "don't have permission"));
     CHECK(contains(run(r, click(r, "10", "sh_panel:automod")), "ON"));
     CHECK(e.automod.settings("1")["enabled"].asBool());
@@ -425,17 +431,112 @@ TEST(modbuttons_click_opens_form_or_acts) {
     CHECK(!e.automod.settings("1")["enabled"].asBool());
     run(r, click(r, "11", "sh_panel:stats"));
     CHECK(hasText(card(r), "Test Server"));
-    CHECK(contains(run(r, click(r, "11", "sh_panel:bogus")), "not available any more"));
     // not ours: ignored
+    CHECK(contains(run(r, click(r, "11", "sh_panel:bogus")), "not available any more"));
     CHECK(contains(run(r, click(r, "11", "other:thing")), "<no reply>"));
     r.d.addRole("1", "95", "Helper", 3, "0");
     r.d.addMember("1", "25", "helper", {"95"});
     e.ensureGuild("1", true);
     e.store.setGs("1", "buttons", jobj({{"roles", "Helper"}}));
+    // helper roles: the timeout form, not the kick form
     run(r, click(r, "25", "sh_panel:timeout"));
     CHECK_EQ(lastBody(r)["type"].asInt(), 9LL);
-    // helper roles: the timeout form, not the kick form
     CHECK(contains(run(r, click(r, "25", "sh_panel:kick")), "don't have permission"));
+}
+
+TEST(staff_levels_decide_who_may_do_what) {
+    Rig r;
+    r.d.addRole("1", "95", "Helper", 3, "0");
+    // this role could ban by hand in Discord, the bot still says no
+    r.d.addRole("1", "96", "Trial Mod", 4, std::to_string(P::BAN_MEMBERS | P::KICK_MEMBERS));
+    r.d.addRole("1", "97", "Senior", 6, "0");
+    r.d.addMember("1", "25", "helper", {"95"});
+    r.d.addMember("1", "26", "trial", {"96"});
+    r.d.addMember("1", "27", "senior", {"97", "95"});
+    ready(r);
+    Engine& e = r.E();
+    e.store.setGs(
+        "1", "module.staff",
+        jobj({{"enabled", true},
+              {"items", jarr({jobj({{"role", "95"}, {"level", "helper"}, {"also", "/slowmode"}}),
+                              jobj({{"role", "96"}, {"level", "moderator"}, {"never", "purge, say"}}),
+                              jobj({{"role", "97"}, {"level", "senior moderator"}})})}}));
+    auto no = [&](const char* uid, const char* cmd, const std::vector<std::pair<std::string, Json>>& o) {
+        return contains(run(r, slash(r, uid, cmd, o)), "don't have permission");
+    };
+    // a helper: warn yes, timeout and ban no, plus the one extra
+    CHECK(!no("25", "warn", {{"member", "21"}, {"reason", "x"}}));
+    CHECK(no("25", "timeout", {{"member", "21"}, {"minutes", 5}}));
+    CHECK(no("25", "ban", {{"member", "21"}}));
+    CHECK(!no("25", "slowmode", {{"seconds", 5}}));
+    // a moderator: timeout yes, ban no (even with the Discord permission), purge taken away
+    CHECK(!no("26", "timeout", {{"member", "21"}, {"minutes", 5}}));
+    CHECK(no("26", "ban", {{"member", "21"}}));
+    CHECK(no("26", "kick", {{"member", "21"}}));
+    CHECK(no("26", "purge", {{"amount", 5}}));
+    CHECK(!r.banned("21"));
+    // two staff roles: the higher one counts
+    CHECK(!no("27", "ban", {{"member", "22"}}));
+    CHECK(r.banned("22"));
+    CHECK(no("27", "massban", {{"ids", "21"}}));
+    CHECK(no("27", "lockdown", {}));
+    // Discord permissions alone are not enough any more, the owner always is
+    CHECK(no("11", "warn", {{"member", "21"}}));
+    CHECK(!no("10", "lockdown", {}));
+    // members keep their own commands
+    CHECK(!no("21", "serverinfo", {}));
+    // the buttons, their forms and right-click ask the same question
+    CHECK(contains(run(r, click(r, "26", "sh_panel:ban")), "don't have permission"));
+    CHECK(contains(run(r, submit(r, "26", "sh_modal:kick", {{"who", "21"}})), "don't have permission"));
+    run(r, click(r, "26", "sh_panel:timeout"));
+    CHECK_EQ(lastBody(r)["type"].asInt(), 9LL);
+    CHECK(contains(run(r, click(r, "25", "vg:report:timeout:21")), "don't have permission"));
+    // the list shows exactly that
+    run(r, slash(r, "25", "help"));
+    std::string h = card(r).dump();
+    CHECK(contains(h, "`/warn`") && contains(h, "`/slowmode`") && contains(h, "staff level: helper"));
+    CHECK(!contains(h, "`/ban`") && !contains(h, "`/timeout`"));
+    // the window warns about the role that can still ban by hand
+    Json leaks = e.invoke("staffInfo", jobj({{"gid", "1"}}))["leaks"];
+    CHECK_EQ(leaks.size(), (size_t)1);
+    CHECK(contains(leaks.dump(), "Trial Mod") && contains(leaks.dump(), "ban"));
+    // switched off: Discord permissions count again
+    e.store.setGs("1", "module.staff", jobj({{"enabled", false}}));
+    CHECK(!no("11", "warn", {{"member", "21"}, {"reason", "x"}}));
+}
+
+TEST(help_message_is_only_for_the_staff_member_who_asked) {
+    Rig r;
+    r.d.addRole("1", "95", "Helper", 3, "0");
+    r.d.addMember("1", "25", "helper", {"95"});
+    ready(r);
+    Engine& e = r.E();
+    e.store.setGs("1", "module.staff",
+                  jobj({{"enabled", true}, {"items", jarr({jobj({{"role", "95"}, {"level", "helper"}})})}}));
+    // a member gets no answer
+    e.dispatch("MESSAGE_CREATE", r.post("21", "!help"));
+    CHECK_EQ(r.sentTo("100").size(), (size_t)0);
+    size_t before = r.historySize("100");
+    e.dispatch("MESSAGE_CREATE", r.post("25", "!HELP "));
+    CHECK_EQ(r.sentTo("100").size(), (size_t)1);
+    Json m = r.sentTo("100").back();
+    CHECK(contains(m.dump(), "vg:help:25"));
+    // the commands themselves are not in the open, and the "!help" is gone
+    CHECK(!contains(m.dump(), "/warn"));
+    CHECK_EQ(r.historySize("100"), before + 1);
+    // typing it over and over changes nothing
+    e.dispatch("MESSAGE_CREATE", r.post("25", "!help"));
+    CHECK_EQ(r.sentTo("100").size(), (size_t)1);
+    // somebody else presses it
+    CHECK(contains(run(r, click(r, "11", "vg:help:25")), "somebody else"));
+    Json c = click(r, "25", "vg:help:25");
+    c["message"] = jobj({{"id", m["id"]}});
+    run(r, c);
+    CHECK_EQ(firstBody(r)["data"]["flags"].asInt(), 64LL);
+    CHECK(contains(card(r).dump(), "`/warn`"));
+    // the button is gone after that
+    for (const Json& x : r.d.messages["100"])
+        CHECK(x["id"].asStr() != m["id"].asStr());
 }
 
 TEST(modbuttons_forms_do_the_work) {
@@ -465,14 +566,14 @@ TEST(modbuttons_forms_do_the_work) {
     CHECK(contains(run(r, submit(r, "11", "sh_modal:kick", {{"who", "@carol"}, {"reason", "x"}})),
                    "Kicked carol"));
     CHECK(r.member("30").isNull());
-    CHECK(contains(run(r, submit(r, "11", "sh_modal:ban", {{"who", "Bobby"}, {"reason", "x"}})), "Banned"));
     // by nickname
+    CHECK(contains(run(r, submit(r, "11", "sh_modal:ban", {{"who", "Bobby"}, {"reason", "x"}})), "Banned"));
     CHECK(r.banned("22"));
     CHECK(contains(run(r, submit(r, "11", "sh_modal:ban", {{"who", "nobody-here"}})), "Member not found"));
     CHECK(contains(run(r, submit(r, "21", "sh_modal:ban", {{"who", "31"}})), "don't have permission"));
     CHECK(!r.banned("31"));
-    CHECK(contains(run(r, submit(r, "10", "sh_modal:lock", {{"chan", "#general"}})), "Locked #general"));
     // empty = this channel
+    CHECK(contains(run(r, submit(r, "10", "sh_modal:lock", {{"chan", "#general"}})), "Locked #general"));
     CHECK(contains(run(r, submit(r, "10", "sh_modal:unlock", {{"chan", ""}})), "Unlocked #general"));
     CHECK(contains(run(r, submit(r, "10", "sh_modal:lock", {{"chan", "nope"}})), "Text channel not found"));
     CHECK(contains(run(r, submit(r, "10", "sh_modal:lock", {{"chan", "Voice"}})), "Text channel not found"));
@@ -524,10 +625,10 @@ TEST(slash_v12_commands) {
     e.dispatch("MESSAGE_DELETE", jobj({{"id", m["id"]}, {"channel_id", "100"}, {"guild_id", "1"}}));
     say("11", "snipe");
     CHECK(hasText(lastBody(r), "oops, wrong chat"));
+    // /say can't be used to ping everybody
     say("11", "say", {{"text", "Hello @everyone"}});
     Json s = r.sentTo("100").back();
     CHECK_EQ(s["content"].asStr(), "Hello @everyone");
-    // /say can't be used to ping everybody
     CHECK(!hasText(s["allowed_mentions"], "everyone"));
     r.d.inVoice.insert("21");
     CHECK(contains(say("10", "vmute", {{"member", "21"}}), "Muted"));

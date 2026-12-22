@@ -260,10 +260,10 @@ struct Dashboard : PageBase {
                 DebugPoints()[id] = ImVec2((mn.x + mx.x) * .5f, (mn.y + mx.y) * .5f);
                 bool isNext = (int)i == next;
                 if (isNext) {
-                    dl->AddRectFilled(mn, mx, Fade(Mix(col::card, col::accentDim, 0.4f)), 10.f);
-                    dl->AddRect(mn, mx, Fade(col::borderHi), 10.f, 0, 1.f);
+                    dl->AddRectFilled(mn, mx, Fade(Mix(col::card, col::accentDim, 0.4f)), Corner(10.f));
+                    dl->AddRect(mn, mx, Fade(col::borderHi), Corner(10.f), 0, 1.f);
                 } else if (hov)
-                    dl->AddRectFilled(mn, mx, Fade(col::cardHi), 10.f);
+                    dl->AddRectFilled(mn, mx, Fade(col::cardHi), Corner(10.f));
                 ImVec2 c(mn.x + 30.f, (mn.y + mx.y) * .5f);
                 if (steps[i].done) {
                     dl->AddCircleFilled(c, 14.f, Fade(col::good), 20);
@@ -339,8 +339,9 @@ struct Connect : PageBase {
             redir = c["redirect_uri"].asStr();
             port = c["callback_port"].asNum(8765);
             loaded = true;
-            // filled in by the bot after connecting
-        } else if (cid.empty() && !c["client_id"].asStr().empty())
+        }
+        // filled in by the bot after connecting
+        else if (cid.empty() && !c["client_id"].asStr().empty())
             cid = c["client_id"].asStr();
         ui::Title("Connect",
                   "Link your Discord bot. You only do this once - it reconnects by itself next time.");
@@ -449,8 +450,8 @@ struct Connect : PageBase {
             size_t n = std::strlen(h);
             if (uri.compare(0, n, h) != 0)
                 continue;
-            size_t at = n;
             // skip ":port"
+            size_t at = n;
             while (at < uri.size() && uri[at] != '/')
                 at++;
             return std::string(h) + ":" + std::to_string(port) + uri.substr(at);
@@ -707,11 +708,9 @@ struct Members : PageBase {
                 view.b->at = -10;
             }
             ImGui::SameLine(0.f, 12.f);
-            ImGui::BeginGroup();
             if (ui::Seg("mem.filter", status,
                         {"Everyone", "Verified", "Not verified", "Must re-verify", "Bots"}))
                 view.b->at = -10;
-            ImGui::EndGroup();
             ui::Gap(10.f);
             if (ui::Btn("mem.tick", "Tick shown", Icon::Check, BtnStyle::Ghost))
                 Tick(a, true);
@@ -755,7 +754,7 @@ struct Members : PageBase {
                     ImU32 tc = Tone(r["status"].asStr());
                     ImVec2 ts = TextSz(F.small, st.c_str());
                     ImVec2 a2(mx.x - ts.x - 36.f, cy - 11.f), b2(mx.x - 14.f, cy + 11.f);
-                    dl->AddRectFilled(a2, b2, Fade(Mix(col::card, tc, 0.18f)), 11.f);
+                    dl->AddRectFilled(a2, b2, Fade(Mix(col::card, tc, 0.18f)), Corner(11.f));
                     TxtC(dl, F.small, a2, b2, Fade(tc), st.c_str());
                 });
             if (lr.clicked >= 0) {
@@ -875,8 +874,8 @@ struct Verify : PageBase {
                 "Post this link in your announcements. When someone presses Authorize they appear as Verified.")) {
             ImDrawList* dl = ImGui::GetWindowDrawList();
             ImVec2 mn = ImGui::GetCursorScreenPos(), mx(mn.x + ui::Avail(), mn.y + 40.f);
-            dl->AddRectFilled(mn, mx, Fade(col::bg), 8.f);
-            dl->AddRect(mn, mx, Fade(col::border), 8.f, 0, 1.f);
+            dl->AddRectFilled(mn, mx, Fade(col::bg), Corner(8.f));
+            dl->AddRect(mn, mx, Fade(col::border), Corner(8.f), 0, 1.f);
             std::string shown = lk.empty() ? "Fill in the Client ID on the Connect page first" : lk;
             Txt(dl, F.small, ImVec2(mn.x + 12.f, mn.y + 20.f - F.small->FontSize * .5f),
                 Fade(lk.empty() ? col::textMute : col::text),
@@ -1180,7 +1179,7 @@ struct Activity : PageBase {
                          std::string tt = *ResultText(rw.res.c_str()) ? ResultText(rw.res.c_str()) : rw.res;
                          ImVec2 ts = TextSz(F.small, tt.c_str());
                          ImVec2 a2(mn.x + w * 0.38f, cy - 11.f), b2(a2.x + ts.x + 20.f, cy + 11.f);
-                         dl->AddRectFilled(a2, b2, Fade(Mix(col::card, tc, 0.18f)), 11.f);
+                         dl->AddRectFilled(a2, b2, Fade(Mix(col::card, tc, 0.18f)), Corner(11.f));
                          TxtC(dl, F.small, a2, b2, Fade(tc), tt.c_str());
                          ui::Cell(dl, mn, w * 0.38f + ts.x + 36.f, w * 0.6f - ts.x - 40.f, rw.detail,
                                   col::textMute, F.small);
@@ -1196,7 +1195,6 @@ struct Activity : PageBase {
     }
 };
 
-// namespace
 }  // namespace
 
 std::unique_ptr<PageBase> MakeRestorePage(Page p) {
@@ -1220,5 +1218,4 @@ std::unique_ptr<PageBase> MakeRestorePage(Page p) {
     }
 }
 
-// namespace vg
 }  // namespace vg

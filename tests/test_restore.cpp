@@ -55,8 +55,8 @@ TEST(snapshot_take_save_load) {
     CHECK_EQ(snap["channels"].size(), (size_t)7);
     CHECK_EQ(snap["roles"].size(), (size_t)5);
     CHECK_EQ(snap["members"].size(), (size_t)5);
-    CHECK_EQ(snap["channels"].at(0)["type"].asInt(), 4);
     // categories first
+    CHECK_EQ(snap["channels"].at(0)["type"].asInt(), 4);
     CHECK_EQ(snap["channels"].at(1)["type"].asInt(), 4);
     CHECK(snap["members"].at(0)["roles"].at(0).isStr());
     std::string f = saveSnapshot(td.path, snap);
@@ -98,22 +98,22 @@ TEST(snapshot_members_intent_off) {
 }
 
 TEST(copy_roles_creates_missing_only) {
+    // lower-case match
     fake::Discord d;
     buildSource(d);
     buildTarget(d);
-    // lower-case match
     d.addRole("2", "900", "mod", 1);
     TestApi t(d);
     Json snap = takeSnapshot(t.api, "1");
     auto rep = copyRoles(t.api, snap, "2");
+    // by position, @everyone/managed/existing skipped
     CHECK_EQ(rep.created.size(), (size_t)2);
     CHECK_EQ(rep.created[0], "Member");
-    // by position, @everyone/managed/existing skipped
     CHECK_EQ(rep.created[1], "Admin");
     CHECK_EQ(rep.skipped, (long long)3);
     CHECK_EQ(d.guilds["2"].roles.size(), (size_t)4);
-    auto again = copyRoles(t.api, snap, "2");
     // safe to run twice
+    auto again = copyRoles(t.api, snap, "2");
     CHECK_EQ(again.created.size(), (size_t)0);
     CHECK_EQ(d.guilds["2"].roles.size(), (size_t)4);
 }
@@ -131,8 +131,8 @@ TEST(copy_roles_dry_and_denied) {
     std::vector<std::string> logs;
     auto rep = copyRoles(t.api, snap, "2", nullptr,
                          [&](const std::string& l, const std::string& x) { logs.push_back(l); });
-    CHECK_EQ(rep.created.size(), (size_t)0);
     // stopped after the first refusal
+    CHECK_EQ(rep.created.size(), (size_t)0);
     CHECK_EQ(rep.failed.size(), (size_t)1);
     CHECK_EQ(d.count("POST /guilds/2/roles"), 1);
 }
@@ -157,8 +157,8 @@ TEST(copy_channels_all_and_twice) {
     CHECK_EQ(by["news"]["topic"].asStr(), "Big news");
     CHECK(by["rules"]["nsfw"].asBool());
     CHECK_EQ(by["rules"]["rate_limit_per_user"].asInt(), 10);
-    CHECK_EQ(by["General"]["bitrate"].asInt(), 96000);
     // capped for non-boosted servers
+    CHECK_EQ(by["General"]["bitrate"].asInt(), 96000);
     CHECK_EQ(by["General"]["user_limit"].asInt(), 5);
     auto again = copyChannels(t.api, snap, "2", allChannelIds(snap));
     CHECK_EQ(again.created.size(), (size_t)0);
@@ -224,9 +224,9 @@ TEST(copy_channels_dry_denied_cancel) {
     CHECK_EQ(d.count("POST /guilds/2/channels"), 0);
     d.guilds["2"].botMayManageChannels = false;
     auto den = copyChannels(t.api, snap, "2", allChannelIds(snap));
+    // stopped at the first 403
     CHECK_EQ(den.created.size(), (size_t)0);
     CHECK_EQ(den.failed.size(), (size_t)1);
-    // stopped at the first 403
     CHECK_EQ(d.count("POST /guilds/2/channels"), 1);
     d.guilds["2"].botMayManageChannels = true;
     Flag f;
@@ -305,8 +305,8 @@ TEST(pull_members_expired_login_refreshes_or_invalidates) {
     store.importText("201,acc201,ref201\n202,acc202,ref202\n203,acc203,ref203\n");
     // Discord says this access token is stale -> refresh once and retry
     d.invalidAccess.insert("acc201");
-    d.invalidAccess.insert("acc202");
     // stale AND the refresh is refused -> must verify again
+    d.invalidAccess.insert("acc202");
     d.refreshTokens.erase("ref202");
     auto rep = pullMembers(t.api, store, d.clientId, d.clientSecret, snap, "2", {"201", "202", "203"},
                            PullOptions());
@@ -398,8 +398,8 @@ TEST(pull_members_bad_bot_token_aborts) {
     t.api.token = "revoked";
     auto rep =
         pullMembers(t.api, store, d.clientId, d.clientSecret, snap, "2", {"201", "202"}, PullOptions());
-    CHECK(contains(rep.aborted, "bot token"));
     // the member's login is NOT blamed
+    CHECK(contains(rep.aborted, "bot token"));
     CHECK(store.usable("201"));
 }
 

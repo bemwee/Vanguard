@@ -77,5 +77,4 @@ inline ImU32 Fade(ImU32 c, float a = 1.f) {
     return (c & ~IM_COL32_A_MASK) | ((ImU32)(al + .5f) << IM_COL32_A_SHIFT);
 }
 
-// namespace vg
 }  // namespace vg

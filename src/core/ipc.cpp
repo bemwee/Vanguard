@@ -31,8 +31,6 @@ std::string ipcFrame(int op, const Json& body) {
     }
     return out + j;
 }
-
-// namespace presence
 }  // namespace presence
 
 namespace {
@@ -389,7 +387,6 @@ private:
     int timeoutMs = 4000;
 };
 
-// namespace
 }  // namespace
 
 std::unique_ptr<IpcClient> makeIpcClient() {
@@ -400,5 +397,4 @@ std::unique_ptr<IpcClient> makeIpcClientIn(const std::string& dir) {
     return std::unique_ptr<IpcClient>(new IpcImpl(dir));
 }
 
-// namespace vg
 }  // namespace vg

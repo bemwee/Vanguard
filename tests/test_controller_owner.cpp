@@ -38,7 +38,7 @@ struct Customer {
         home = r.td.file(name + "_data");
         makeDirs(dir);
         exe = pathJoin(dir, "Vanguard.exe");
-        writeFile(exe, orig::fakeExe("12.0.0"));
+        writeFile(exe, orig::fakeExe("12.2.0"));
         plat.exeDir = dir;
         plat.exePath = exe;
         plat.restart = [this](const std::string& p) {
@@ -83,8 +83,8 @@ TEST(ctl_license_activate_and_deactivate) {
     Rig r(false);
     CHECK(contains(errOf(r, "app.activate", jobj({{"key", "  "}})), "Paste your key"));
     CHECK(errOf(r, "app.activate", jobj({{"key", "VNGD-AAAA-1111"}})) != "<no error>");
-    std::string forged = license::makeKey(kOtherSeed, 1, 0, 0, 5, 0);
     // not signed by the owner
+    std::string forged = license::makeKey(kOtherSeed, 1, 0, 0, 5, 0);
     CHECK(errOf(r, "app.activate", jobj({{"key", forged}})) != "<no error>");
     CHECK(!r.st()["license"]["active"].asBool());
     std::string key = license::makeKey(kSeed, 1, 0, 0, 77, 0);
@@ -96,8 +96,8 @@ TEST(ctl_license_activate_and_deactivate) {
     CHECK(r.logHas("Key accepted"));
     // a normal key doesn't open the owner page
     CHECK(!r.st()["owner"]["visible"].asBool());
-    r.boot();
     // remembered after a restart
+    r.boot();
     CHECK(r.st()["license"]["active"].asBool());
     CHECK(!r.call("app.deactivate")["active"].asBool());
     CHECK(!r.st()["license"]["active"].asBool());
@@ -120,9 +120,9 @@ TEST(ctl_founder_key_opens_the_owner_page_only_on_one_computer) {
     CHECK(!r.st()["owner"]["visible"].asBool());
     std::string founder = license::makeKey(kSeed, 1, 2, 0, 500, 0);
     r.call("app.activate", jobj({{"key", founder}}));
+    // visible so they can set up; not loaded yet
     Json o = r.st()["owner"];
     CHECK(o["visible"].asBool());
-    // visible so they can set up; not loaded yet
     CHECK(!o["loaded"].asBool());
     CHECK_EQ(r.st()["license"]["badge"].asStr(), "MAIN FOUNDER");
     // the data folder copied onto another computer: the key stops working there
@@ -154,14 +154,14 @@ TEST(ctl_news_unread_read_and_persist) {
     r.call("app.newsRead", jobj({{"id", n["items"].at(0)["id"].text()}}));
     CHECK_EQ(r.st()["news"]["unread"].asInt(), 0);
     CHECK(r.call("app.news")["items"].at(0)["read"].asBool());
+    // "read" is remembered
     r.boot();
     r.c->pollNow();
     CHECK_EQ(r.st()["news"]["count"].asInt(), 1);
-    // "read" is remembered
     CHECK_EQ(r.st()["news"]["unread"].asInt(), 0);
     r.call("owner.broadcast", jobj({{"title", "Second"}, {"body", "b"}}));
-    CHECK_EQ(r.st()["news"]["unread"].asInt(), 1);
     // newest first
+    CHECK_EQ(r.st()["news"]["unread"].asInt(), 1);
     CHECK_EQ(r.call("app.news")["items"].at(0)["title"].asStr(), "Second");
     r.call("owner.broadcast", jobj({{"title", "Third"}, {"body", "c"}}));
     CHECK_EQ(r.st()["news"]["unread"].asInt(), 2);
@@ -175,10 +175,10 @@ TEST(ctl_news_forged_and_offline) {
     r.boot();
     r.call("owner.broadcast", jobj({{"title", "Real"}, {"body", "b"}}));
     CHECK_EQ(r.st()["news"]["count"].asInt(), 1);
+    // offline keeps what was there
     r.g.offline = true;
     r.c->pollNow();
     CHECK(!r.st()["news"]["reachable"].asBool());
-    // offline keeps what was there
     CHECK_EQ(r.st()["news"]["count"].asInt(), 1);
     CHECK_EQ(r.call("app.news")["items"].size(), 1u);
     r.g.offline = false;
@@ -214,9 +214,9 @@ TEST(ctl_machine_ban_blocks_and_lifts) {
                           "app.startVerify", "owner.keys", "status", "start", "guilds"})
         CHECK_EQ(errOf(r, n, jobj({{"key", "ui.theme"}, {"value", "x"}})), "Resold keys");
     CHECK(r.call("app.state")["banned"].asStr() == "Resold keys");
+    // the few things a banned person may still do
     r.call("app.license");
     r.call("app.news");
-    // the few things a banned person may still do
     r.call("app.deactivate");
     CHECK(fileExists(pathJoin(r.home(), "ban_state.json")));
     // it stays after a restart, even with no internet (so unplugging the cable doesn't help)
@@ -255,9 +255,9 @@ TEST(ctl_ban_by_key_survives_removing_the_key) {
     kit.ban("", 77, "Chargeback");
     r.c->pollNow();
     CHECK_EQ(r.st()["banned"].asStr(), "Chargeback");
+    // throwing the key away doesn't lift it
     r.call("app.deactivate");
     r.c->pollNow();
-    // throwing the key away doesn't lift it
     CHECK_EQ(r.st()["banned"].asStr(), "Chargeback");
     r.boot();
     r.c->pollNow();
@@ -299,15 +299,15 @@ TEST(ctl_update_check_install_and_restart) {
     CHECK(contains(errOf(r, "app.updateInstall"), "no update to install"));
     std::string oldExe;
     readFile(r.plat.exePath, oldExe);
-    std::string exe = orig::fakeExe("12.1.0", 150000, 'k');
-    r.g.addRelease("v12.1.0", exe, orig::signExe(exe), "New stuff");
+    std::string exe = orig::fakeExe("12.3.0", 150000, 'k');
+    r.g.addRelease("v12.3.0", exe, orig::signExe(exe), "New stuff");
     u = r.call("app.updateCheck");
     CHECK(u["available"].asBool());
-    CHECK_EQ(u["version"].asStr(), "12.1.0");
+    CHECK_EQ(u["version"].asStr(), "12.3.0");
     CHECK_EQ(u["notes"].asStr(), "New stuff");
     CHECK(r.st()["update"]["available"].asBool());
     // a tampered download is refused and nothing on disk changes
-    std::string url = r.g.downloadUrl("v12.1.0", "Vanguard.exe");
+    std::string url = r.g.downloadUrl("v12.3.0", "Vanguard.exe");
     r.g.downloadOverride[url] = exe + "tampered";
     CHECK(errOf(r, "app.updateInstall") != "<no error>");
     CHECK(!r.st()["update"]["error"].asStr().empty());
@@ -318,22 +318,22 @@ TEST(ctl_update_check_install_and_restart) {
     CHECK(!fileExists(Updater::oldPath(r.plat.exePath)));
     r.g.downloadOverride.clear();
     Json done = r.call("app.updateInstall");
-    CHECK_EQ(done["installed"].asStr(), "12.1.0");
+    CHECK_EQ(done["installed"].asStr(), "12.3.0");
     CHECK(done["error"].asStr().empty());
     readFile(r.plat.exePath, now);
     CHECK(now == exe);
+    // the way back
     std::string old;
     readFile(Updater::oldPath(r.plat.exePath), old);
-    // the way back
     CHECK(old == oldExe);
-    CHECK(r.logHas("12.1.0 is installed"));
+    CHECK(r.logHas("12.3.0 is installed"));
     CHECK(r.call("app.restart")["ok"].asBool());
     CHECK_EQ(r.restarts.size(), 1u);
     CHECK_EQ(r.restarts[0], r.plat.exePath);
     r.restartOk = false;
     CHECK(contains(errOf(r, "app.restart"), "Couldn't start Vanguard again"));
-    r.boot();
     // the next start tidies up
+    r.boot();
     CHECK(!fileExists(Updater::oldPath(r.plat.exePath)));
 }
 
@@ -345,14 +345,14 @@ TEST(ctl_update_problems_are_friendly) {
     CHECK(!r.st()["update"]["error"].asStr().empty());
     CHECK(!r.st()["update"]["checking"].asBool());
     r.g.offline = false;
-    std::string exe = orig::fakeExe("12.1.0", 150000, 'k');
     // signed by somebody else
-    r.g.addRelease("v12.1.0", exe, orig::signExe(exe, kOtherSeed));
+    std::string exe = orig::fakeExe("12.3.0", 150000, 'k');
+    r.g.addRelease("v12.3.0", exe, orig::signExe(exe, kOtherSeed));
     r.call("app.updateCheck");
     CHECK(errOf(r, "app.updateInstall") != "<no error>");
     std::string now;
     readFile(r.plat.exePath, now);
-    CHECK(now == orig::fakeExe("12.0.0"));
+    CHECK(now == orig::fakeExe("12.2.0"));
     r.plat.exePath = "";
     r.boot();
     r.call("app.updateCheck");
@@ -362,20 +362,20 @@ TEST(ctl_update_problems_are_friendly) {
 
 TEST(ctl_background_update_check_is_polite) {
     Rig r(false);
-    std::string exe = orig::fakeExe("12.1.0", 150000, 'k');
-    r.g.addRelease("v12.1.0", exe, orig::signExe(exe));
+    std::string exe = orig::fakeExe("12.3.0", 150000, 'k');
+    r.g.addRelease("v12.3.0", exe, orig::signExe(exe));
     r.call("app.setCfg", jobj({{"key", "options.check_updates"}, {"value", false}}));
+    // switched off: never looks
     r.c->pollNow(false);
     CHECK(!r.st()["update"]["available"].asBool());
-    // switched off: never looks
     CHECK_EQ(r.g.count("GET /repos/"), 0);
-    r.c->pollNow(true);
     // the button still works
+    r.c->pollNow(true);
     CHECK(r.st()["update"]["available"].asBool());
     r.call("app.setCfg", jobj({{"key", "options.check_updates"}, {"value", true}}));
+    // checked a moment ago: not again for hours
     int before = r.g.count("GET /repos/");
     r.c->pollNow(false);
-    // checked a moment ago: not again for hours
     CHECK_EQ(r.g.count("GET /repos/"), before);
 }
 
@@ -426,18 +426,18 @@ TEST(ctl_owner_setup_wizard) {
     CHECK(s["visible"].asBool());
     CHECK_EQ(s["repo"].asStr(), r.g.repo);
     CHECK(fileExists(pathJoin(r.home(), "vanguard_owner.json")));
+    // the private key and token never reach the screen
     CHECK(!contains(s.dump(), kSeed));
     CHECK(!contains(r.st().dump(), kSeed));
     CHECK(!contains(r.st().dump(), r.g.token));
-    // the private key and token never reach the screen
     CHECK(!contains(r.c->logLines().back().text, kSeed));
+    // found again at the next start
     r.boot();
     CHECK(r.st()["owner"]["loaded"].asBool());
-    // found again at the next start
     CHECK(r.st()["owner"]["key_ok"].asBool());
+    // only the token changes; the key is kept
     s = r.call("owner.save", jobj({{"token", "ghp_WRONGTOKEN123"}}));
     CHECK(s["loaded"].asBool());
-    // only the token changes; the key is kept
     CHECK(s["key_ok"].asBool());
     CHECK(contains(errOf(r, "owner.checkGithub"), "did not accept the token"));
     r.call("owner.save", jobj({{"token", r.g.token}}));
@@ -477,9 +477,9 @@ TEST(ctl_owner_key_that_does_not_match_is_explained) {
     CHECK(contains(errOf(r, "owner.keys"), "does not match"));
     CHECK(contains(errOf(r, "owner.broadcast", jobj({{"title", "a"}, {"body", "b"}})), "does not match"));
     CHECK(contains(errOf(r, "owner.ban", jobj({{"machine", "VM-AAAAAAAAAAAA"}})), "does not match"));
+    // nothing signed with the wrong key ever left
     CHECK_EQ(r.g.releases.size(), 0u);
     CHECK(!r.g.hasFile("banlist.json"));
-    // nothing signed with the wrong key ever left
     CHECK(!r.g.hasFile("news.json"));
 }
 
@@ -543,11 +543,11 @@ TEST(ctl_owner_publish_and_failures) {
     r.boot();
     std::string built = r.td.file("build/Vanguard.exe");
     makeDirs(r.td.file("build"));
-    writeFile(built, orig::fakeExe("12.2.0", 150000, 'q'));
+    writeFile(built, orig::fakeExe("12.4.0", 150000, 'q'));
+    // looks, never uploads
     Json dr = r.call("owner.dryRun", jobj({{"path", built}}));
     CHECK(dr["ok"].asBool());
-    CHECK_EQ(dr["version"].asStr(), "12.2.0");
-    // looks, never uploads
+    CHECK_EQ(dr["version"].asStr(), "12.4.0");
     CHECK_EQ(r.g.releases.size(), 0u);
     CHECK(contains(errOf(r, "owner.dryRun", jobj({{"path", r.td.file("missing.exe")}})), "Couldn't read"));
     writeFile(r.td.file("build/small.exe"), "MZ tiny");
@@ -565,16 +565,16 @@ TEST(ctl_owner_publish_and_failures) {
     CHECK(contains(errOf(r, "owner.publish", jobj({{"path", built}})), "already being published"));
     r.im().ownerBusy = false;
     Json pub = r.call("owner.publish", jobj({{"path", built}, {"notes", "Fixes"}}));
-    CHECK_EQ(pub["tag"].asStr(), "v12.2.0");
-    CHECK_EQ(pub["version"].asStr(), "12.2.0");
+    CHECK_EQ(pub["tag"].asStr(), "v12.4.0");
+    CHECK_EQ(pub["version"].asStr(), "12.4.0");
     CHECK_EQ(r.g.releases.size(), 1u);
     CHECK_EQ(r.g.releases[0].assets.count("Vanguard.exe"), 1u);
     CHECK_EQ(r.g.releases[0].assets.count("Vanguard.exe.sig"), 1u);
-    CHECK(r.logHas("Published v12.2.0"));
-    CHECK(contains(errOf(r, "owner.publish", jobj({{"path", built}})), "already"));
+    CHECK(r.logHas("Published v12.4.0"));
     // the same version twice is refused
+    CHECK(contains(errOf(r, "owner.publish", jobj({{"path", built}})), "already"));
     CHECK_EQ(r.g.releases.size(), 1u);
-    // no path given: the running Vanguard.exe itself (the default); here that is the 12.0.0 test exe, which
+    // no path given: the running Vanguard.exe itself (the default); here that is the 12.2.0 test exe, which
     // the app is already on
     CHECK(errOf(r, "owner.publish") != "<no error>");
     r.plat.exePath = "";
@@ -583,9 +583,9 @@ TEST(ctl_owner_publish_and_failures) {
 }
 
 TEST(ctl_owner_to_customer_end_to_end) {
+    // the owner's computer
     Rig r(false);
     r.writeOwnerFile();
-    // the owner's computer
     r.boot();
     // a customer's computer
     Customer cu(r, "cust", "VM-CCCCCCCCCCCC");
@@ -597,30 +597,30 @@ TEST(ctl_owner_to_customer_end_to_end) {
     CHECK(!cu.st()["owner"]["visible"].asBool());
     CHECK(contains(errOf(*cu.c, "owner.keys"), "aren't set up"));
     CHECK(contains(errOf(*cu.c, "owner.publish", jobj({{"path", cu.exe}})), "aren't set up"));
-    // 2. the owner publishes 12.3.0 from the build folder; the customer's app finds it, checks the signature,
+    // 2. the owner publishes 12.5.0 from the build folder; the customer's app finds it, checks the signature,
     // installs it
     std::string built = r.td.file("Vanguard_build.exe");
-    std::string bytes = orig::fakeExe("12.3.0", 160000, 'm');
+    std::string bytes = orig::fakeExe("12.5.0", 160000, 'm');
     writeFile(built, bytes);
     r.call("owner.publish", jobj({{"path", built}, {"notes", "Everything works now"}}));
     cu.c->pollNow(true);
     Json u = cu.st()["update"];
     CHECK(u["available"].asBool());
-    CHECK_EQ(u["version"].asStr(), "12.3.0");
+    CHECK_EQ(u["version"].asStr(), "12.5.0");
     CHECK_EQ(u["notes"].asStr(), "Everything works now");
     cu.call("app.updateInstall");
     std::string now;
     readFile(cu.exe, now);
     CHECK(now == bytes);
-    CHECK_EQ(cu.st()["update"]["installed"].asStr(), "12.3.0");
+    CHECK_EQ(cu.st()["update"]["installed"].asStr(), "12.5.0");
     cu.call("app.restart");
     CHECK_EQ(cu.restarts.size(), 1u);
     // 3. a broadcast reaches the customer's inbox
     r.call("owner.broadcast",
-           jobj({{"title", "Welcome to 12.3.0"}, {"body", "Thanks for updating"}, {"kind", "update"}}));
+           jobj({{"title", "Welcome to 12.5.0"}, {"body", "Thanks for updating"}, {"kind", "update"}}));
     cu.c->pollNow();
     CHECK_EQ(cu.st()["news"]["unread"].asInt(), 1);
-    CHECK_EQ(cu.call("app.news")["items"].at(0)["title"].asStr(), "Welcome to 12.3.0");
+    CHECK_EQ(cu.call("app.news")["items"].at(0)["title"].asStr(), "Welcome to 12.5.0");
     // 4. a key the owner made unlocks the customer's app; banning that key locks it, un-banning frees it
     std::string key =
         r.call("owner.keys", jobj({{"role", 0}, {"days", 30}, {"count", 1}}))["keys"].at(0).asStr();
@@ -660,8 +660,8 @@ TEST(ctl_background_thread_connects_polls_and_shuts_down) {
         kit.publicKeyHex = kPub;
         kit.postBroadcast("From the owner", "hello");
     }
-    std::string exe = orig::fakeExe("12.1.0", 150000, 'k');
-    r.g.addRelease("v12.1.0", exe, orig::signExe(exe));
+    std::string exe = orig::fakeExe("12.3.0", 150000, 'k');
+    r.g.addRelease("v12.3.0", exe, orig::signExe(exe));
     r.cfg.secretSet("bot_token", r.d.botToken);
     r.opt.threads = true;
     r.opt.pollSeconds = 0.2;
@@ -680,8 +680,8 @@ TEST(ctl_background_thread_connects_polls_and_shuts_down) {
     // connected by itself, found the news and the update
     CHECK(ok);
     CHECK(r.c->settle());
+    // closing the app doesn't hang
     auto t0 = nowMs();
     r.c.reset();
-    // closing the app doesn't hang
     CHECK(nowMs() - t0 < 5000);
 }

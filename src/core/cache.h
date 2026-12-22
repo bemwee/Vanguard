@@ -47,6 +47,8 @@ public:
     std::vector<Json> roles(const std::string& gid) const;
     std::vector<Json> channels(const std::string& gid) const;
     std::vector<Json> members(const std::string& gid) const;
+    // the ids of everyone who has this role
+    Json holders(const std::string& gid, const std::string& rid) const;
     // type 0/5 sorted by position
     std::vector<Json> textChannels(const std::string& gid) const;
     // by <@&id>, id or name; null if none
@@ -70,5 +72,4 @@ private:
     std::string appId_;
 };
 
-// namespace vg
 }  // namespace vg

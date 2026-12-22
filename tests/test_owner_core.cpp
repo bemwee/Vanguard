@@ -320,8 +320,8 @@ static Json twoNews() {
 TEST(remote_reads_signed_news) {
     fake::GitHub gh;
     remote::Remote r(&gh, gh.repo, kPub);
-    CHECK(r.news().empty());
     // nothing published yet
+    CHECK(r.news().empty());
     CHECK(r.reachable);
     gh.putRaw("news.json", twoNews().dump(2));
     std::vector<Json> n = r.news();
@@ -353,8 +353,8 @@ TEST(remote_reads_signed_news) {
     remote::Remote nowhere(&gh, "");
     CHECK(nowhere.news().empty());
     remote::Remote wrongRepo(&gh, "someone/else", kPub);
-    CHECK(wrongRepo.news().empty());
     // a 404 is "nothing yet", not "offline"
+    CHECK(wrongRepo.news().empty());
     CHECK(wrongRepo.reachable);
 }
 
@@ -405,8 +405,8 @@ TEST(owner_key_text_and_config_files) {
     CHECK(owner::keyFromText(kSeed, hex));
     CHECK_EQ(hex, kSeed);
     CHECK(owner::keyFromText(std::string("  ") + kSeed + "\r\n", hex));
-    CHECK(owner::keyFromText(std::string("\xEF\xBB\xBF") + kSeed + "\n", hex));
     // Notepad's byte-order mark
+    CHECK(owner::keyFromText(std::string("\xEF\xBB\xBF") + kSeed + "\n", hex));
     CHECK_EQ(hex, kSeed);
     CHECK(owner::keyFromText(std::string("{\"private_key\": \"") + kSeed + "\"}", hex));
     CHECK(!owner::keyFromText("", hex));
@@ -424,8 +424,8 @@ TEST(owner_key_text_and_config_files) {
     TempDir td;
     owner::OwnerConfig c;
     std::string problem;
-    CHECK(!owner::loadConfig({td.path}, c, &problem));
     // not there is not a problem
+    CHECK(!owner::loadConfig({td.path}, c, &problem));
     CHECK(problem.empty());
     CHECK(!owner::loadConfig({}, c, &problem));
     CHECK(!owner::loadConfig({""}, c, &problem));
@@ -489,17 +489,17 @@ TEST(owner_finds_the_key_file_and_zips) {
     TempDir td;
     makeDirs(td.file("Desktop/discord bot/owner"));
     writeFile(td.file("Desktop/discord bot/owner/vanguard_private_key.txt"), std::string(kSeed) + "\n");
-    makeDirs(td.file("Downloads/node_modules/x"));
     // skipped folder
+    makeDirs(td.file("Downloads/node_modules/x"));
     writeFile(td.file("Downloads/node_modules/x/vanguard_private_key.txt"), kSeed);
-    makeDirs(td.file("Documents"));
     // wrong content
+    makeDirs(td.file("Documents"));
     writeFile(td.file("Documents/vanguard_private_key.txt"), "this is not a key");
     makeDirs(td.file("Documents/json"));
     writeFile(td.file("Documents/json/vanguard_private_key.txt"),
               std::string("{\"private_key\":\"") + kOtherSeed + "\"}");
-    makeDirs(td.file("deep/1/2/3/4/5"));
     // too deep
+    makeDirs(td.file("deep/1/2/3/4/5"));
     writeFile(td.file("deep/1/2/3/4/5/vanguard_private_key.txt"), kSeed);
     makeDirs(td.file("big"));
     writeFile(td.file("big/vanguard_private_key.txt"), std::string(10000, 'a'));
@@ -540,7 +540,7 @@ TEST(owner_finds_the_key_file_and_zips) {
     }
     CHECK(hasExeDir);
     CHECK(owner::defaultSearchRoots("").size() <= 8);
-    std::set<std::string> uniq(roots.begin(), roots.end());
     // no folder twice
+    std::set<std::string> uniq(roots.begin(), roots.end());
     CHECK_EQ(uniq.size(), roots.size());
 }

@@ -95,5 +95,4 @@ std::pair<std::string, int> exportUnverifiedCsv(const std::string& base, const J
                                                 const TokenStore& store,
                                                 const std::set<std::string>* ids = nullptr);
 
-// namespace vg
 }  // namespace vg

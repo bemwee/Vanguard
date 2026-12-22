@@ -3,6 +3,7 @@
 #include <algorithm>
 #include "bot.h"
 #include "modutil.h"
+#include "staff.h"
 
 namespace vg {
 using namespace modutil;
@@ -10,7 +11,7 @@ using namespace modutil;
 // Panels + buttons
 Json Modules::postPanel(const std::string& gid, const std::string& id, const std::string& cid,
                         const std::string& by) {
-    if (id != "tickets" && id != "verify" && id != "selfroles")
+    if (id != "tickets" && id != "verify" && id != "selfroles" && id != "streamer")
         throw UserError("This module has no panel to post.");
     Json ch = e_.cache.channel(gid, cid);
     if (!ch.isObj() || (ch["type"].asInt() != 0 && ch["type"].asInt() != 5))
@@ -21,6 +22,12 @@ Json Modules::postPanel(const std::string& gid, const std::string& id, const std
     std::string miss = modules::missing(id, c);
     if (!miss.empty())
         throw UserError(miss);
+    if (id == "streamer") {
+        e_.rest.send(cid, streamLinks(gid));
+        rememberPanel(gid, id, cid);
+        e_.logAction(by, gid, "LINKS posted in #" + ch["name"].asStr());
+        return jobj({{"ok", true}, {"text", "Your links are in #" + ch["name"].asStr() + "."}});
+    }
     auto safeRole = [&](const std::string& name) {
         Json r = e_.cache.findRole(gid, name);
         if (!r.isObj())
@@ -41,8 +48,8 @@ Json Modules::postPanel(const std::string& gid, const std::string& id, const std
         std::vector<Json> line;
         std::set<std::string> seen;
         for (const Json& x : c["items"].arr()) {
-            Json r = safeRole(x["role"].asStr());
             // Discord refuses two buttons with the same id
+            Json r = safeRole(x["role"].asStr());
             if (!seen.insert(r["id"].text()).second)
                 continue;
             line.push_back(btn("vg:role:" + r["id"].text(),
@@ -59,8 +66,36 @@ Json Modules::postPanel(const std::string& gid, const std::string& id, const std
                                                    {"description", c["text"].asStr()},
                                                    {"color", PURPLE}})})},
                             {"components", comps}}));
+    rememberPanel(gid, id, cid);
     e_.logAction(by, gid, upper(id) + " panel posted in #" + ch["name"].asStr());
     return jobj({{"ok", true}, {"text", "Posted in #" + ch["name"].asStr() + "."}});
+}
+
+void Modules::rememberPanel(const std::string& gid, const std::string& id, const std::string& cid) {
+    std::lock_guard<std::mutex> l(stateMu_);
+    Json p = e_.store.getGs(gid, "panels");
+    if (!p.isObj())
+        p = Json::object();
+    p[id] = cid;
+    e_.store.setGs(gid, "panels", p);
+}
+
+/// a deleted channel was rebuilt: its button panels and sticky message are posted again
+void Modules::channelBack(const std::string& gid, const std::string& cid) {
+    const Json p = e_.store.getGs(gid, "panels");
+    for (const std::string& id : p.keys()) {
+        if (p[id].asStr() != cid)
+            continue;
+        try {
+            postPanel(gid, id, cid, "\xF0\x9F\x9B\xA1 Anti-Nuke");
+        } catch (const Cancelled&) {
+            throw;
+        } catch (const std::exception& ex) {
+            e_.log("warn", "The " + id + " panel couldn't be posted again: " + ex.what());
+        }
+    }
+    std::lock_guard<std::mutex> l(mu_);
+    stickyDirty_[gid + ":" + cid] = true;
 }
 
 bool Modules::isStaff(const std::string& gid, const Json& m) const {
@@ -122,10 +157,9 @@ std::string Modules::button(const Json& it, const std::string& customId) {
         Json r = e_.cache.role(gid, arg);
         if (!listed || !r.isObj())
             throw UserError("That role isn't on offer any more.");
-        // checked on every
+        // checked on every press: roles change
         if (modules::riskyRole(permBits(r["permissions"])))
             throw UserError("That role has moderator powers, so it can't be picked.");
-        // press: roles change
         bool give = !hasRole(me, arg);
         a.by = "\xF0\x9F\x8E\xAD Self-roles";
         e_.mod.role(a, arg, give);
@@ -373,7 +407,8 @@ std::string Modules::report(const std::string& gid, const Json& reporter, const 
 std::string Modules::reportButton(const Json& it, const std::vector<std::string>& p) {
     std::string gid = it["guild_id"].text(), what = p.size() > 2 ? p[2] : "",
                 by = it["member"]["user"]["username"].asStr(), result;
-    if (!interactions::allowed(e_, it, what == "delete" ? "manage_messages" : "moderate_members"))
+    std::string command = what == "delete" ? "purge" : what == "timeout" ? "timeout" : "warn";
+    if (!staff::mayUse(e_, it, command, what == "delete" ? "manage_messages" : "moderate_members"))
         throw UserError("You don't have permission to use this button.");
     if (what == "done")
         result = "Handled by " + by;
@@ -456,5 +491,4 @@ std::string Modules::tag(const std::string& gid, const std::string& nameIn) cons
                     "\xE2\x80\x9D. There are: " + clip(join(all, ", "), 900));
 }
 
-// namespace vg
 }  // namespace vg

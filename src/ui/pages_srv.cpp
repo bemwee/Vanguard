@@ -60,6 +60,7 @@ struct Chat : PageBase {
             names.push_back(c.second);
         ui::Select("ch.channel", "Channel", chan, names, 380.f);
         ImGui::SameLine(0.f, 12.f);
+        ui::Wrap(120.f);
         ImGui::BeginGroup();
         ui::Nudge(18.f);
         if (ui::Btn("ch.reload", "Reload", Icon::Restore, BtnStyle::Ghost)) {
@@ -274,8 +275,8 @@ struct SrvChannels : PageBase {
                              ImGui::PopID();
                              DebugPoints()[std::string("sc.") + b.id + "#" + std::to_string(i)] =
                                  ImVec2((a1.x + b1.x) * .5f, cy);
-                             dl->AddRectFilled(a1, b1, Fade(hv ? col::cardHi : col::bg), 8.f);
-                             dl->AddRect(a1, b1, Fade(col::border), 8.f, 0, 1.f);
+                             dl->AddRectFilled(a1, b1, Fade(hv ? col::cardHi : col::bg), Corner(8.f));
+                             dl->AddRect(a1, b1, Fade(col::border), Corner(8.f), 0, 1.f);
                              DrawIcon(dl, b.ic, ImVec2((a1.x + b1.x) * .5f, cy), 14.f,
                                       Fade(std::string(b.id) == "del" && hv ? col::accentHi : col::textDim),
                                       1.6f);
@@ -415,14 +416,10 @@ struct SrvMembers : PageBase {
         if (ui::CardBegin("sm.card")) {
             ui::Input("sm.search", nullptr, q, "Search by name or ID...", 300.f);
             ImGui::SameLine(0.f, 12.f);
-            ImGui::BeginGroup();
             ui::Seg("sm.view", view, {"Members", "Banned"});
-            ImGui::EndGroup();
             ImGui::SameLine(0.f, 12.f);
-            ImGui::BeginGroup();
             if (ui::Btn("sm.reload", "Refresh", Icon::Restore, BtnStyle::Ghost))
                 rev++;
-            ImGui::EndGroup();
             ui::Gap(10.f);
             if (rows.empty())
                 ui::Text(view == 1        ? "Nobody is banned."
@@ -468,8 +465,9 @@ struct SrvMembers : PageBase {
                     ImGui::PopID();
                     ImGui::PopID();
                     DebugPoints()["sm.act#" + std::to_string(i)] = ImVec2((a1.x + b1.x) * .5f, cy);
-                    dl->AddRectFilled(a1, b1, Fade(hv ? col::accent : col::accentDim), 9.f);
-                    TxtC(dl, F.body, a1, b1, Fade(IM_COL32(255, 255, 255, 255)), ban ? "Unban" : "Moderate");
+                    dl->AddRectFilled(a1, b1, Fade(hv ? col::accent : col::accentDim), Corner(9.f));
+                    TxtC(dl, F.body, a1, b1, Fade(TextOn(hv ? col::accent : col::accentDim)),
+                         ban ? "Unban" : "Moderate");
                     if (click)
                         Pick(a, gid, m, ban);
                 });
@@ -535,9 +533,7 @@ struct Logs : PageBase {
         if (ui::CardBegin("lg.card")) {
             ui::Input("lg.search", nullptr, q, "Filter the log...", 300.f);
             ImGui::SameLine(0.f, 12.f);
-            ImGui::BeginGroup();
             ui::Seg("lg.scope", scope, {"This server", "Every server"});
-            ImGui::EndGroup();
             ui::Gap(10.f);
             if (ui::Btn("lg.save", "Save as text", Icon::Download, BtnStyle::Ghost)) {
                 std::string path = a.PickFile("Save the log", "*.txt", true, "vanguard_log.txt");
@@ -686,14 +682,13 @@ struct Database : PageBase {
                 ui::Mono(backupPath, col::textMute);
             }
             ui::Gap(8.f);
-            ui::Note("Database file: " + s["file"].asStr(), col::textMute);
+            ui::Note("Database file: " + ui::Private(s["file"].asStr()), col::textMute);
         }
         ui::CardEnd();
         ui::ColumnEnd();
     }
 };
 
-// namespace
 }  // namespace
 
 std::unique_ptr<PageBase> MakeSrvPage(Page p) {
@@ -713,5 +708,4 @@ std::unique_ptr<PageBase> MakeSrvPage(Page p) {
     }
 }
 
-// namespace vg
 }  // namespace vg

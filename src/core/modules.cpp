@@ -4,6 +4,7 @@
 #include <algorithm>
 #include "bot.h"
 #include "modutil.h"
+#include "staff.h"
 
 namespace vg {
 using namespace modutil;
@@ -66,11 +67,11 @@ void Modules::flushCards() {
             }
             sent++;
         }
+        // the rest next time, still in order
         if (i < kv.second.size()) {
             std::lock_guard<std::mutex> l(mu_);
             auto& q = queue_[kv.first];
             q.insert(q.begin(), kv.second.begin() + (long)i, kv.second.end());
-            // the rest next time, still in order
         }
     }
 }
@@ -141,10 +142,10 @@ void Modules::onEvent(const std::string& t, const Json& d) {
                     queueCard(w["channel"].asStr(),
                               embed("Watched member joined", AMBER,
                                     {{"Who", userTag(u)}, {"Why watched", x["note"].asStr()}}));
+        // not when Anti-Raid just removed them
         if (e_.cache.member(gid, u["id"].text()).isObj()) {
             giveRolesBack(gid, u["id"].text());
             checkName(gid, d);
-            // not when Anti-Raid just removed them
         }
     } else if (t == "GUILD_MEMBER_REMOVE") {
         std::vector<std::string> rn;
@@ -194,9 +195,9 @@ void Modules::onEvent(const std::string& t, const Json& d) {
         logEvent(gid, "server", "Channel created", GREEN, {{"Channel", "#" + d["name"].asStr()}});
     else if (t == "CHANNEL_DELETE") {
         logEvent(gid, "server", "Channel deleted", RED, {{"Channel", "#" + d["name"].asStr()}});
+        // a ticket channel deleted by hand: the ticket is closed
         std::lock_guard<std::mutex> l(stateMu_);
         Json all = e_.store.getGs(gid, "tickets");
-        // a ticket channel deleted by hand: the ticket is closed
         bool ch = false;
         for (Json& x : all.arrMut())
             if (x["channel"].asStr() == d["id"].text() && x["open"].asBool()) {
@@ -239,17 +240,8 @@ void Modules::onEvent(const std::string& t, const Json& d) {
                  {{"Who", who},
                   {"From", was.empty() ? "" : "<#" + was + ">"},
                   {"To", now.empty() ? "" : "<#" + now + ">"}});
-    } else if (t == "GUILD_AUDIT_LOG_ENTRY_CREATE") {
-        long long a = d["action_type"].asInt();
-        const char* kind = a == 12   ? "channels"
-                           : a == 32 ? "roles"
-                           : a == 22 ? "bans"
-                           : a == 20 ? "kicks"
-                           : a == 50 ? "webhooks"
-                                     : nullptr;
-        if (kind)
-            countDestructive(gid, d["user_id"].text(), kind);
-    }
+    } else if (t == "GUILD_AUDIT_LOG_ENTRY_CREATE")
+        auditEntry(gid, d);
 }
 
 void Modules::onEdit(const Json& before, const Json& m) {
@@ -289,6 +281,8 @@ void Modules::onMessage(const Json& m) {
                 std::lock_guard<std::mutex> l(mu_);
                 stickyDirty_[gid + ":" + cid] = true;
             }
+    if (low == "!help" && helpAsked(m))
+        return;
     Json ar = cfg(gid, "autoreply");
     if (!ar["enabled"].asBool() || low.empty())
         return;
@@ -319,40 +313,182 @@ void Modules::onMessage(const Json& m) {
     }
 }
 
+// Discord can't show an ordinary message to one person only, but it can do that for the answer to a button.
+// So "!help" is answered with a button, and the button with the private list.
+bool Modules::helpAsked(const Json& m) {
+    std::string gid = m["guild_id"].text(), cid = m["channel_id"].text(), uid = m["author"]["id"].text();
+    Json c = cfg(gid, "staff"), member = m["member"];
+    member["user"] = m["author"];
+    if (!c["enabled"].asBool() || !c["help"].asBool() || staff::level(e_, gid, member) == staff::NOBODY)
+        return false;
+    if (!cooldown("help:" + gid + ":" + uid, 10))
+        return true;
+    try {
+        Json sent = e_.rest.send(
+            cid, jobj({{"content",
+                        "<@" + uid + "> press the button to see your commands. Only you will see them."},
+                       {"allowed_mentions", noPings()},
+                       {"components", jarr({row({btn("vg:help:" + uid, "Show my commands", 1)})})}}));
+        std::lock_guard<std::mutex> l(mu_);
+        drops_.push_back({cid, sent["id"].text(), nowSec() + 60});
+    } catch (const ApiError& ex) {
+        e_.log("warn", std::string("!help couldn't be answered: ") + ex.what());
+        return true;
+    }
+    dropMessage(cid, m["id"].text());
+    return true;
+}
+
+void Modules::dropMessage(const std::string& cid, const std::string& mid) {
+    if (mid.empty())
+        return;
+    {
+        std::lock_guard<std::mutex> l(mu_);
+        drops_.erase(
+            std::remove_if(drops_.begin(), drops_.end(), [&](const Drop& d) { return d.message == mid; }),
+            drops_.end());
+    }
+    try {
+        e_.rest.deleteMessage(cid, mid);
+    } catch (const ApiError&) {
+        // already gone, or the bot may not delete messages here
+    }
+}
+
 // Anti-nuke
-void Modules::countDestructive(const std::string& gid, const std::string& uid, const std::string& kind) {
+bool Modules::trusted(const std::string& gid, const std::string& uid) const {
     if (uid.empty() || uid == e_.cache.me()["id"].text() || uid == e_.cache.ownerId(gid))
-        return;
-    Json c = cfg(gid, "antinuke");
-    if (!c["enabled"].asBool())
-        return;
-    for (const auto& w : words(c["trusted"].asStr()))
+        return true;
+    for (const auto& w : words(cfg(gid, "antinuke")["trusted"].asStr()))
         if (mod::parseId(w) == uid)
+            return true;
+    return false;
+}
+
+void Modules::auditEntry(const std::string& gid, const Json& d) {
+    long long a = d["action_type"].asInt();
+    std::string uid = d["user_id"].text(), target = d["target_id"].text();
+    const char* kind = a == 12              ? "channels"
+                       : a == 32            ? "roles"
+                       : a == 22            ? "bans"
+                       : a == 20            ? "kicks"
+                       : a == 50            ? "webhooks"
+                       : a == 10 || a == 30 ? "made"
+                       : a == 11 || a == 31 ? "edits"
+                                            : nullptr;
+    if (kind)
+        countDestructive(gid, uid, kind);
+    if (!on(gid, "antinuke") || trusted(gid, uid)) {
+        // the owner hands the roles back: all is forgiven
+        if (a == 25 && uid != e_.cache.me()["id"].text() && e_.guard.isCulprit(gid, target))
+            e_.guard.forgive(gid, target);
+        return;
+    }
+    // "remove inactive members" is one entry for all of them
+    if (a == 21)
+        countDestructive(gid, uid, "kicks",
+                         std::max(1LL, std::atoll(d["options"]["members_removed"].text().c_str())));
+    // everyone in the server gets moderator powers: that is never a mistake
+    if (a == 31 && target == gid)
+        for (const Json& c : d["changes"].arr()) {
+            const uint64_t strong = P::ADMINISTRATOR | P::MANAGE_GUILD | P::MANAGE_ROLES |
+                                    P::MANAGE_CHANNELS | P::BAN_MEMBERS | P::KICK_MEMBERS |
+                                    P::MANAGE_WEBHOOKS;
+            uint64_t added = permBits(c["new_value"]) & ~permBits(c["old_value"]);
+            if (c["key"].asStr() == "permissions" && (added & strong))
+                tripped(gid, uid, "gave @everyone moderator powers");
+        }
+    // a friend gives the griefer their roles back
+    if (a == 25 && e_.guard.isCulprit(gid, target)) {
+        Json m = e_.rest.getMember(gid, target);
+        if (!m.isObj() || !modules::riskyRole(e_.cache.perms(gid, m)))
             return;
+        bool stopped = false;
+        std::string what = strip(gid, m, "Anti-nuke: got roles back from somebody else", stopped);
+        alarm(gid,
+              embed("\xF0\x9F\x9A\xA8 Anti-nuke", 0xFF2D55,
+                    {{"Who", userTag(m["user"])},
+                     {"What happened", "<@" + uid + "> gave them roles again after they were caught."},
+                     {"Result", what}}),
+              "");
+    }
+}
+
+void Modules::countDestructive(const std::string& gid, const std::string& uid, const std::string& kind,
+                               long long times) {
+    Json c = cfg(gid, "antinuke");
+    if (!c["enabled"].asBool() || trusted(gid, uid))
+        return;
     double now = nowSec(), win = (double)c["seconds"].asInt();
-    size_t n;
+    long long allowed = c[kind].asInt(), quick = 0, hour = 0;
+    // one deletion every minute empties a server too
+    long long slow = kind == "channels" || kind == "roles" ? std::max(5LL, allowed * 5) : 0;
     {
         std::lock_guard<std::mutex> l(mu_);
         auto& v = nuke_[gid + ":" + uid + ":" + kind];
-        v.erase(std::remove_if(v.begin(), v.end(), [&](double t) { return now - t > win; }), v.end());
-        v.push_back(now);
-        n = v.size();
+        v.erase(std::remove_if(v.begin(), v.end(), [&](double t) { return now - t > 3600; }), v.end());
+        v.insert(v.end(), (size_t)std::min(1000LL, times), now);
+        hour = (long long)v.size();
+        for (double t : v)
+            if (now - t <= win)
+                quick++;
         // still within what is allowed
-        if ((long long)n <= c[kind].asInt())
+        if (quick <= allowed && !(slow && hour > slow))
             return;
         v.clear();
     }
-    tripped(gid, uid, kind, (long long)n);
+    static const std::map<std::string, const char*> did = {{"channels", "channels deleted"},
+                                                           {"roles", "roles deleted"},
+                                                           {"bans", "bans"},
+                                                           {"kicks", "kicks"},
+                                                           {"webhooks", "new webhooks"},
+                                                           {"made", "new channels / roles"},
+                                                           {"edits", "channels / roles changed"}};
+    bool fast = quick > allowed;
+    tripped(gid, uid,
+            std::to_string(fast ? quick : hour) + " " + did.at(kind) + " in " +
+                (fast ? std::to_string(c["seconds"].asInt()) + "s" : std::string("one hour")));
 }
 
-void Modules::tripped(const std::string& gid, const std::string& uid, const std::string& kind, long long n) {
+std::string Modules::strip(const std::string& gid, const Json& member, const std::string& why,
+                           bool& stopped) {
+    const std::string by = "\xF0\x9F\x9B\xA1 Anti-Nuke", uid = member["user"]["id"].text();
+    double top = e_.cache.top(gid, e_.mod.member(gid, e_.cache.me()["id"].text()));
+    Json keep = Json::array(), taken = Json::array();
+    std::vector<std::string> above;
+    uint64_t left = 0;
+    for (const Json& x : member["roles"].arr()) {
+        Json r = e_.cache.role(gid, x.text());
+        // Discord doesn't let anyone remove those (server boosters)
+        bool stays = r["managed"].asBool(), high = r.isObj() && r["position"].asNum() >= top;
+        if (!stays && !high) {
+            taken.push(x);
+            continue;
+        }
+        keep.push(x);
+        left |= permBits(r["permissions"]);
+        if (high)
+            above.push_back(r["name"].asStr());
+    }
+    if (taken.size()) {
+        e_.rest.editMember(gid, uid, jobj({{"roles", keep}}), mod::cleanReason(by, why));
+        e_.cache.setMemberRoles(gid, uid, keep);
+        e_.guard.stripped(gid, member["user"], taken);
+        e_.mod.record(gid, member["user"], "strip", why, by, "anti-nuke");
+    }
+    stopped = !modules::riskyRole(left);
+    if (stopped)
+        return above.empty() ? "all roles taken away" : "all roles with power taken away";
+    return "COULD NOT STOP THEM: the bot's role is below \xE2\x80\x9C" + join(above, ", ") +
+           "\xE2\x80\x9D. Take that role away yourself, then drag the bot's role to the top.";
+}
+
+void Modules::tripped(const std::string& gid, const std::string& uid, const std::string& did) {
     Json c = cfg(gid, "antinuke");
-    const std::string by = "\xF0\x9F\x9B\xA1 Anti-Nuke",
-                      why = "Anti-nuke: " + std::to_string(n) + " " + kind + " in " +
-                            std::to_string(c["seconds"].asInt()) + "s",
-                      owner = e_.cache.ownerId(gid);
+    const std::string by = "\xF0\x9F\x9B\xA1 Anti-Nuke", why = "Anti-nuke: " + did;
     std::string act = c["action"].asStr(), what;
     Json user = jobj({{"id", uid}, {"username", uid}});
+    bool stopped = false;
     try {
         Resolved r = e_.mod.resolve(gid, uid);
         user = r.user;
@@ -369,49 +505,56 @@ void Modules::tripped(const std::string& gid, const std::string& uid, const std:
         if (act == "ban") {
             e_.mod.ban(a);
             what = "banned";
+            stopped = true;
         } else if (act == "kick") {
             e_.mod.kick(a);
             what = "kicked";
+            stopped = true;
         } else if (act == "alert only")
             what = "nothing (alert only)";
-        else if (!r.member.isObj())
+        else if (!r.member.isObj()) {
             what = "already gone from the server";
-        else {
-            e_.mod.checkCanAct(gid, r.member, Json());
-            Json keep = Json::array();
-            // Discord doesn't let anyone remove those (server boosters)
-            for (const Json& x : r.member["roles"].arr())
-                if (e_.cache.role(gid, x.text())["managed"].asBool())
-                    keep.push(x);
-            e_.rest.editMember(gid, uid, jobj({{"roles", keep}}), mod::cleanReason(by, why));
-            e_.cache.setMemberRoles(gid, uid, keep);
-            e_.mod.record(gid, r.user, "strip", why, by, "anti-nuke");
-            what = "all roles taken away";
-        }
+            stopped = true;
+        } else
+            what = strip(gid, r.member, why, stopped);
     } catch (const Cancelled&) {
         throw;
     } catch (const std::exception& ex) {
         what = std::string("COULD NOT STOP THEM: ") + ex.what();
     }
+    // rebuilding while they can still delete would never end
+    bool putBack = stopped && c["rebuild"].asBool();
+    if (stopped)
+        e_.guard.caught(gid, uid, putBack);
     e_.log("error", "ANTI-NUKE in " + e_.mod.guildName(gid) + ": " + user["username"].asStr() + " - " + why +
                         " - " + what);
     e_.logAction(by, gid, user["username"].asStr() + ": " + why + " \xE2\x86\x92 " + what);
-    std::string ch = c["channel"].asStr();
+    std::string next = putBack ? "What they deleted is being put back now."
+                               : "Open Anti-Nuke in Vanguard, or use /rebuild, to put things back.";
+    alarm(gid,
+          embed("\xF0\x9F\x9A\xA8 Anti-nuke", 0xFF2D55,
+                {{"Who", userTag(user)}, {"What they did", why}, {"Result", what}, {"Next", next}}),
+          "\xF0\x9F\x9A\xA8 **Anti-nuke in " + e_.mod.guildName(gid) + "**\n" + user["username"].asStr() +
+              " (" + uid + "): " + why + "\nResult: " + what + "\n" + next);
+}
+
+void Modules::alarm(const std::string& gid, const Json& card, const std::string& dm) {
+    std::string owner = e_.cache.ownerId(gid), ch = cfg(gid, "antinuke")["channel"].asStr();
     if (ch.empty())
         ch = e_.mod.cfg(gid)["modlog_channel"].asStr();
     if (!ch.empty()) {
-        Json card = embed("\xF0\x9F\x9A\xA8 Anti-nuke", 0xFF2D55,
-                          {{"Who", userTag(user)}, {"What they did", why}, {"Result", what}});
         try {
             e_.rest.send(ch, jobj({{"content", "<@" + owner + ">"},
                                    {"allowed_mentions", jobj({{"users", jarr({owner})}})},
                                    {"embeds", jarr({card})}}));
         } catch (const ApiError&) {
+            // the channel may be one of those that were deleted
         }
     }
+    if (dm.empty())
+        return;
     try {
-        e_.rest.dm(owner, "\xF0\x9F\x9A\xA8 **Anti-nuke in " + e_.mod.guildName(gid) + "**\n" +
-                              user["username"].asStr() + " (" + uid + "): " + why + "\nResult: " + what);
+        e_.rest.dm(owner, dm);
     } catch (const ApiError&) {
     }
 }
@@ -509,8 +652,8 @@ void Modules::giveRolesBack(const std::string& gid, const std::string& uid) {
     a.uid = uid;
     a.by = "\xF0\x9F\xA4\x96 Keep roles";
     for (const Json& r : ids.arr()) {
-        Json ro = e_.cache.role(gid, r.asStr());
         // checked again: the role may have changed since
+        Json ro = e_.cache.role(gid, r.asStr());
         if (!ro.isObj() || modules::riskyRole(permBits(ro["permissions"])))
             continue;
         try {
@@ -642,6 +785,7 @@ Json Modules::massBan(const std::string& gid, const std::string& text, const std
                 failed = want;
             else if (ex.status != 403)
                 throw;
+            // the bulk call needs 'Manage Server': one by one works without it
             else
                 for (const Json& id : want.arr()) {
                     try {
@@ -650,7 +794,6 @@ Json Modules::massBan(const std::string& gid, const std::string& text, const std
                     } catch (const ApiError&) {
                         failed.push(id);
                     }
-                    // the bulk call needs 'Manage Server': one by one works without it
                 }
         }
     for (const Json& id : done.arr()) {
@@ -828,10 +971,10 @@ void Modules::runSchedule(const std::string& gid) {
         std::string key = cid + "|" + x["every"].asStr() + "|" + text;
         // a new entry starts counting now
         double at = st.has(key) ? st[key].asNum() : now + every;
+        // one message, even when the program was closed for a week
         if (now >= at) {
             send.push_back({cid, text});
             at = now + every;
-            // one message, even when the program was closed for a week
         }
         if (!st.has(key) || st[key].asNum() != at)
             changed = true;
@@ -880,8 +1023,8 @@ void Modules::runSticky(const std::string& gid) {
                 } catch (const ApiError&) {
                 }
             }
-            // no permission there: don't try again every five seconds
         } catch (const ApiError& ex) {
+            // no permission there: don't try again every five seconds
             e_.log("warn", std::string("A sticky message couldn't be posted: ") + ex.what());
             std::lock_guard<std::mutex> l(mu_);
             wait_["sticky:" + key] = nowSec() + 300;
@@ -916,10 +1059,10 @@ void Modules::runClean(const std::string& gid) {
             // Discord only deletes messages older than 14 days one by one, slowly
             if (one.size() > 5)
                 one.resize(5);
+            // ... and refuses a bulk delete of a single message
             if (bulk.size() == 1) {
                 one.push_back(bulk[0]);
                 bulk.clear();
-                // ... and refuses a bulk delete of a single message
             }
             if (!bulk.empty()) {
                 e_.rest.bulkDelete(cid, bulk, "Vanguard auto clean-up");
@@ -930,10 +1073,10 @@ void Modules::runClean(const std::string& gid) {
                 e_.rest.deleteMessage(cid, id, "Vanguard auto clean-up");
                 e_.store.markDeleted(id);
             }
+            // more is waiting: carry on next time
             if (bulk.size() >= 90) {
                 std::lock_guard<std::mutex> l(mu_);
                 wait_[key] = 0;
-                // more is waiting: carry on next time
             }
         } catch (const ApiError& ex) {
             e_.log("warn", std::string("Auto clean-up failed: ") + ex.what());
@@ -943,14 +1086,23 @@ void Modules::runClean(const std::string& gid) {
 
 void Modules::tick() {
     flushCards();
+    std::vector<Drop> due;
+    {
+        std::lock_guard<std::mutex> l(mu_);
+        for (const Drop& d : drops_)
+            if (nowSec() >= d.at)
+                due.push_back(d);
+    }
+    for (const Drop& d : due)
+        dropMessage(d.channel, d.message);
     if (e_.gatewayWanted() || !e_.opt.threads)
         for (const std::string& gid : e_.cache.guildIds()) {
             runSchedule(gid);
             runSticky(gid);
             runClean(gid);
         }
-    std::lock_guard<std::mutex> l(mu_);
     // forget old counters, so they don't pile up while the bot runs for weeks
+    std::lock_guard<std::mutex> l(mu_);
     double now = nowSec();
     for (auto* m : {&cool_, &nuke_})
         for (auto it = m->begin(); it != m->end();) {
@@ -961,5 +1113,4 @@ void Modules::tick() {
         }
 }
 
-// namespace vg
 }  // namespace vg

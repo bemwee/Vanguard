@@ -1,4 +1,5 @@
 #include "theme.h"
+#include "anim.h"
 #include <string>
 
 extern const unsigned int RobotoMedium_compressed_size;
@@ -34,6 +35,38 @@ static ImVec4 V(ImU32 c) {
     return ImGui::ColorConvertU32ToFloat4(c);
 }
 
+static const ShapeDef kShapes[] = {
+    {"classic", "Classic", 1.f}, {"round", "Round", 1.7f}, {"square", "Square", 0.f}};
+static float g_round = 1.f;
+
+const ShapeDef* Shapes(int* count) {
+    if (count)
+        *count = (int)(sizeof(kShapes) / sizeof(kShapes[0]));
+    return kShapes;
+}
+
+bool ApplyShape(const char* key) {
+    for (const ShapeDef& s : kShapes) {
+        if (std::string(s.key) != (key ? key : ""))
+            continue;
+        g_round = s.round;
+        ApplyStyle();
+        return true;
+    }
+    return false;
+}
+
+float Corner(float r) {
+    return r * g_round;
+}
+
+ImU32 TextOn(ImU32 fill) {
+    float r = (float)((fill >> IM_COL32_R_SHIFT) & 255), g = (float)((fill >> IM_COL32_G_SHIFT) & 255),
+          b = (float)((fill >> IM_COL32_B_SHIFT) & 255);
+    return r * 0.299f + g * 0.587f + b * 0.114f > 152.f ? IM_COL32(18, 14, 16, 255)
+                                                        : IM_COL32(255, 255, 255, 255);
+}
+
 void ApplyStyle() {
     ImGuiStyle& st = ImGui::GetStyle();
     st = ImGuiStyle();
@@ -44,12 +77,12 @@ void ApplyStyle() {
     st.ChildBorderSize = 0;
     st.FrameBorderSize = 0;
     st.PopupBorderSize = 1;
-    st.FrameRounding = 8;
-    st.ChildRounding = 12;
-    st.PopupRounding = 10;
+    st.FrameRounding = Corner(8);
+    st.ChildRounding = Corner(12);
+    st.PopupRounding = Corner(10);
     st.WindowRounding = 0;
-    st.ScrollbarRounding = 8;
-    st.GrabRounding = 6;
+    st.ScrollbarRounding = Corner(8);
+    st.GrabRounding = Corner(6);
     st.ScrollbarSize = 8;
     ImVec4* c = st.Colors;
     c[ImGuiCol_Text] = V(col::text);
@@ -100,6 +133,36 @@ static const ThemeDef kThemes[] = {
      IM_COL32(70, 70, 80, 255), IM_COL32(110, 110, 124, 255), IM_COL32(44, 44, 52, 255),
      IM_COL32(9, 9, 11, 255), IM_COL32(13, 13, 16, 255), IM_COL32(19, 19, 23, 255),
      IM_COL32(28, 28, 33, 255)},
+    {"blurple", "Blurple", IM_COL32(88, 101, 242, 255), IM_COL32(155, 163, 247, 255),
+     IM_COL32(40, 45, 109, 255), IM_COL32(58, 67, 160, 255), IM_COL32(34, 36, 59, 255),
+     IM_COL32(6, 7, 11, 255), IM_COL32(9, 10, 15, 255), IM_COL32(14, 14, 22, 255), IM_COL32(20, 21, 31, 255)},
+    {"sunset", "Sunset", IM_COL32(255, 107, 74, 255), IM_COL32(255, 166, 146, 255),
+     IM_COL32(115, 48, 33, 255), IM_COL32(168, 71, 49, 255), IM_COL32(61, 37, 32, 255),
+     IM_COL32(11, 7, 6, 255), IM_COL32(15, 10, 9, 255), IM_COL32(22, 15, 13, 255), IM_COL32(32, 21, 19, 255)},
+    {"gold", "Gold", IM_COL32(232, 190, 70, 255), IM_COL32(241, 216, 144, 255), IM_COL32(104, 85, 32, 255),
+     IM_COL32(153, 125, 46, 255), IM_COL32(57, 50, 31, 255), IM_COL32(10, 9, 6, 255),
+     IM_COL32(15, 13, 9, 255), IM_COL32(21, 19, 13, 255), IM_COL32(30, 27, 18, 255)},
+    {"lime", "Lime", IM_COL32(150, 214, 50, 255), IM_COL32(192, 230, 132, 255), IM_COL32(68, 96, 22, 255),
+     IM_COL32(99, 141, 33, 255), IM_COL32(44, 54, 28, 255), IM_COL32(8, 10, 5, 255), IM_COL32(12, 14, 8, 255),
+     IM_COL32(17, 20, 12, 255), IM_COL32(24, 29, 17, 255)},
+    {"mint", "Mint", IM_COL32(120, 235, 190, 255), IM_COL32(174, 243, 216, 255), IM_COL32(54, 106, 85, 255),
+     IM_COL32(79, 155, 125, 255), IM_COL32(39, 58, 50, 255), IM_COL32(7, 11, 9, 255),
+     IM_COL32(10, 15, 13, 255), IM_COL32(15, 21, 19, 255), IM_COL32(22, 31, 27, 255)},
+    {"ice", "Ice", IM_COL32(150, 205, 255, 255), IM_COL32(192, 225, 255, 255), IM_COL32(68, 92, 115, 255),
+     IM_COL32(99, 135, 168, 255), IM_COL32(44, 53, 61, 255), IM_COL32(8, 10, 11, 255),
+     IM_COL32(12, 14, 15, 255), IM_COL32(17, 20, 22, 255), IM_COL32(24, 28, 32, 255)},
+    {"grape", "Grape", IM_COL32(190, 80, 230, 255), IM_COL32(216, 150, 240, 255), IM_COL32(85, 36, 103, 255),
+     IM_COL32(125, 53, 152, 255), IM_COL32(50, 33, 57, 255), IM_COL32(9, 6, 10, 255),
+     IM_COL32(13, 9, 15, 255), IM_COL32(19, 13, 21, 255), IM_COL32(27, 19, 30, 255)},
+    {"coffee", "Coffee", IM_COL32(190, 135, 95, 255), IM_COL32(216, 183, 159, 255), IM_COL32(85, 61, 43, 255),
+     IM_COL32(125, 89, 63, 255), IM_COL32(50, 42, 35, 255), IM_COL32(9, 8, 7, 255), IM_COL32(13, 11, 10, 255),
+     IM_COL32(19, 16, 14, 255), IM_COL32(27, 23, 20, 255)},
+    {"steel", "Steel", IM_COL32(110, 140, 175, 255), IM_COL32(168, 186, 207, 255), IM_COL32(49, 63, 79, 255),
+     IM_COL32(73, 92, 116, 255), IM_COL32(38, 42, 48, 255), IM_COL32(7, 8, 9, 255), IM_COL32(10, 11, 12, 255),
+     IM_COL32(15, 16, 18, 255), IM_COL32(21, 24, 26, 255)},
+    {"black", "Black", IM_COL32(236, 236, 242, 255), IM_COL32(255, 255, 255, 255), IM_COL32(62, 62, 68, 255),
+     IM_COL32(120, 120, 130, 255), IM_COL32(40, 40, 45, 255), IM_COL32(0, 0, 0, 255), IM_COL32(4, 4, 5, 255),
+     IM_COL32(11, 11, 13, 255), IM_COL32(21, 21, 24, 255)},
 };
 
 const ThemeDef* Themes(int* count) {
@@ -121,11 +184,14 @@ bool ApplyTheme(const char* key) {
         col::sidebar = t.sidebar;
         col::card = t.card;
         col::cardHi = t.cardHi;
+        // greys with a touch of the theme in them
+        col::text = Mix(IM_COL32(243, 243, 245, 255), t.accentHi, 0.05f);
+        col::textDim = Mix(IM_COL32(158, 158, 162, 255), t.accentHi, 0.12f);
+        col::textMute = Mix(IM_COL32(98, 98, 104, 255), t.accentHi, 0.10f);
         ApplyStyle();
         return true;
     }
     return false;
 }
 
-// namespace vg
 }  // namespace vg

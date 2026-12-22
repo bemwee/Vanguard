@@ -41,8 +41,8 @@ TEST(ui_chat_reads_and_speaks_as_the_bot) {
                 said = true;
     }
     CHECK(said);
-    u.secs(0.3);
     // the list reloaded and shows it
+    u.secs(0.3);
     CHECK(u.seen("I am the bot"));
     // a message that could ping everybody needs the switch AND a confirmation
     u.type("ch.text", "hey @everyone");
@@ -83,8 +83,8 @@ TEST(ui_server_channels_create_rename_slow_lock_delete) {
     u.dialogOk();
     u.idle();
     u.idle();
-    CHECK(chanByName(u, "my-new-room").isObj());
     // spaces became dashes
+    CHECK(chanByName(u, "my-new-room").isObj());
     CHECK(u.seen("5 channels"));
     u.click("sc.newcat");
     u.idle();
@@ -266,10 +266,10 @@ TEST(ui_database_stats_archive_cleanup_backup) {
     u.idle();
     CHECK(u.dialogOpen());
     u.dialogCancel();
+    // nothing is 30 days old yet
     u.click("db.deleteold");
     u.idle();
     u.dialogOk();
-    // nothing is 30 days old yet
     u.idle();
     CHECK_EQ(u.r.call("dbStats", jobj({{"gid", "1"}}))["messages"].asInt(), 4LL);
     u.click("db.backup");

@@ -44,6 +44,11 @@ Controller::Impl::Impl(Controller& ctl)
     updater.reset(new Updater(net, ctl.opt_.version, ctl.opt_.repo));
     updater->api = ctl.opt_.githubApi;
     updater->publicKeyHex = ctl.opt_.publicKeyHex;
+    accounts.reset(new Accounts(net, home, ctl.opt_.signIn));
+    accounts->openUrl = ctl.plat_.openUrl;
+    accounts->changed = [this] {
+        rev++;
+    };
     loadSeen();
     loadOwner();
 }
@@ -64,8 +69,8 @@ void Controller::Impl::log(const std::string& level, const std::string& text) {
             renameFile(path, path + ".old");
         }
         appendFile(path, ts + " [" + level + "] " + text + "\n");
-    } catch (...) {
         // a log-file problem must never stop the work
+    } catch (...) {
     }
 }
 
@@ -92,10 +97,10 @@ bool Controller::Impl::runTask(const std::string& name, std::function<void()> fn
     {
         std::lock_guard<std::mutex> l(m);
         if (!busy.empty()) {
+            // a quick load: it runs right after the current one
             if (queue && isLoader(busy)) {
                 queued.push_back({name, fn});
                 return true;
-                // a quick load: it runs right after the current one
             }
             stillBusy = busy;
         } else {
@@ -232,6 +237,7 @@ void Controller::shutdown() {
             t.join();
     }
     im.pool.clear();
+    im.accounts->stop();
     im.stopVerify();
     im.join();
     try {
@@ -269,6 +275,7 @@ Json Controller::Impl::invoke(const std::string& name, const Json& params) {
             throw UserError(b);
     }
 
+    // the next state() sees what this action changed
     struct Fresh {
         Impl& im;
 
@@ -276,8 +283,6 @@ Json Controller::Impl::invoke(const std::string& name, const Json& params) {
             std::lock_guard<std::mutex> l(im.sm);
             im.stateAt = 0;
         }
-
-        // the next state() sees what this action changed
     } fresh{*this};
 
     const ActionTable& t = table();
@@ -387,6 +392,7 @@ const Controller::Impl::ActionTable& Controller::Impl::table() {
         addApp(x);
         addRestore(x);
         addOwner(x);
+        addAccount(x);
         return x;
     }();
     return t;
@@ -396,16 +402,16 @@ const Controller::Impl::ActionTable& Controller::Impl::table() {
 Json Controller::state() {
     Impl& im = *impl_;
     double now = nowSec();
+    // anything that changes what the pages show bumps rev
     {
         std::lock_guard<std::mutex> l(im.sm);
         if (now - im.stateAt < 0.15 && im.cachedState.isObj() &&
             im.cachedState["rev"].asInt() == im.rev.load())
             return im.cachedState;
-        // anything that changes what the pages show bumps rev
     }
-    // read BEFORE looking at anything: a change made while this is being
+    // read BEFORE looking at anything: a change made while this is being built bumps rev past it, so the copy
+    // is never kept as current
     long long rev0 = im.rev.load();
-    // built bumps rev past it, so the copy is never kept as current
     Json lic = im.licenseStatus();
     std::shared_ptr<const Json> sp = im.getSnap();
     Json snapV;
@@ -486,6 +492,7 @@ Json Controller::state() {
          {"news", jobj({{"count", (long long)total}, {"unread", unread}, {"reachable", im.newsReachable}})},
          {"update", im.updateView()},
          {"owner", im.ownerState()},
+         {"account", im.accountView()},
          {"report", report},
          {"pending", pending_.load()}});
     {
@@ -496,5 +503,4 @@ Json Controller::state() {
     return st;
 }
 
-// namespace vg
 }  // namespace vg

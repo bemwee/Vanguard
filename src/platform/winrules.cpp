@@ -93,8 +93,8 @@ ParsedUrl parseUrl(const std::string& url) {
     std::string path = end == std::string::npos ? "/" : rest.substr(end);
     if (path[0] == '?')
         path = "/" + path;
-    size_t at = auth.rfind('@');
     // user:password@ is never used
+    size_t at = auth.rfind('@');
     if (at != std::string::npos)
         auth = auth.substr(at + 1);
     std::string host = auth, portText;
@@ -186,8 +186,5 @@ std::string cleanHeaderValue(const std::string& v) {
     return trim(o);
 }
 
-// namespace winrules
 }  // namespace winrules
-
-// namespace vg
 }  // namespace vg

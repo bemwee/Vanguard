@@ -228,8 +228,5 @@ std::string Remote::checkBanned(const std::string& machineId, long long keyId) {
                : "Your access to Vanguard has been revoked.";
 }
 
-// namespace remote
 }  // namespace remote
-
-// namespace vg
 }  // namespace vg

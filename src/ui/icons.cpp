@@ -130,6 +130,17 @@ void DrawIcon(ImDrawList* dl, Icon ic, ImVec2 c, float size, ImU32 col, float th
             dl->PathArcTo(P(0, 1.0f), 0.8f * u, PI * 1.1f, PI * 1.9f, 18);
             dl->PathStroke(col, 0, th);
             break;
+        case Icon::Play:
+            dl->PathLineTo(P(-0.55f, -0.8f));
+            dl->PathLineTo(P(0.8f, 0.f));
+            dl->PathLineTo(P(-0.55f, 0.8f));
+            dl->PathStroke(col, ImDrawFlags_Closed, th);
+            break;
+        case Icon::Info:
+            circ(0, 0, 0.85f);
+            line(0, -0.05f, 0, 0.45f);
+            dl->AddCircleFilled(P(0, -0.38f), th * .8f, col, 10);
+            break;
         case Icon::Signal:
             line(-0.75f, 0.8f, -0.75f, 0.3f);
             line(-0.25f, 0.8f, -0.25f, 0.0f);
@@ -250,5 +261,4 @@ void DrawIcon(ImDrawList* dl, Icon ic, ImVec2 c, float size, ImU32 col, float th
     }
 }
 
-// namespace vg
 }  // namespace vg

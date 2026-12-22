@@ -66,7 +66,7 @@ struct Customer {
         home = r.td.file(name + "_data");
         makeDirs(dir);
         exe = pathJoin(dir, "Vanguard.exe");
-        writeFile(exe, orig::fakeExe("12.0.0"));
+        writeFile(exe, orig::fakeExe("12.2.0"));
         plat.exeDir = dir;
         plat.exePath = exe;
         plat.restart = [this](const std::string& p) {
@@ -97,6 +97,7 @@ struct Ui {
     std::map<std::string, std::string> picks;
     std::vector<std::string> pickAsked;
     std::set<std::string> dups;
+    std::string clip;
     std::vector<std::string> missing;
 
     /// seed = the standard old/new servers; pages = start the app right away
@@ -118,9 +119,18 @@ struct Ui {
         ctx = ImGui::CreateContext(sharedAtlas());
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename = nullptr;
+        // a clipboard of its own: tests run side by side and must not touch the real one
+        io.ClipboardUserData = &clip;
+        io.SetClipboardTextFn = [](void* c, const char* t) {
+            *(std::string*)c = t;
+        };
+        io.GetClipboardTextFn = [](void* c) {
+            return ((std::string*)c)->c_str();
+        };
         io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
         io.DisplaySize = ImVec2(W, H);
         ApplyTheme("crimson");
+        ApplyShape("classic");
         CaptureText(true);
         app.reset(new App(*r.c));
         app->Init();
@@ -270,10 +280,10 @@ struct Ui {
             io.AddKeyEvent(ImGuiMod_Ctrl, false);
             frame();
         }
+        // select-all + Delete = empty the field
         if (replace && text.empty()) {
             key(ImGuiKey_Delete);
             return;
-            // select-all + Delete = empty the field
         }
         io.AddInputCharactersUTF8(text.c_str());
         frame();
@@ -377,5 +387,4 @@ struct Ui {
     }
 };
 
-// namespace uirig
 }  // namespace uirig

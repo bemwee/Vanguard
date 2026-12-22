@@ -339,7 +339,6 @@ Json buildPayload(const Json& raw, const std::vector<std::pair<std::string, std:
     return p;
 }
 
-// namespace presence
 }  // namespace presence
 
 // The manager: connects, rotates the lines, reconnects when Discord restarts
@@ -521,5 +520,4 @@ void PresenceManager::stop() {
     set("off");
 }
 
-// namespace vg
 }  // namespace vg

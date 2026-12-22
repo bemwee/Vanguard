@@ -7,6 +7,8 @@
 #include <cctype>
 #include <cstdlib>
 #include "bot.h"
+#include "staff.h"
+#include "streamer.h"
 
 namespace vg {
 namespace {
@@ -191,7 +193,9 @@ Json a_guildInfo(Engine& e, const Json& p) {
             voice.push(jobj({{"id", c["id"].text()}, {"name", c["name"].asStr()}}));
     }
     for (const Json& c : e.cache.textChannels(gid))
-        text.push(jobj({{"id", c["id"].text()}, {"name", c["name"].asStr()}}));
+        text.push(jobj({{"id", c["id"].text()},
+                        {"name", c["name"].asStr()},
+                        {"category", e.cache.channel(gid, c["parent_id"].text())["name"].asStr()}}));
     std::vector<Json> rs = e.cache.roles(gid);
     std::sort(rs.begin(), rs.end(),
               [](const Json& a, const Json& b) { return a["position"].asInt() > b["position"].asInt(); });
@@ -1194,6 +1198,9 @@ Json a_moduleSet(Engine& e, const Json& p) {
         if ((f.type == "channel" || f.type == "category") && !e.cache.channel(gid, s).isObj())
             throw UserError(m.name + ": the channel for \xE2\x80\x9C" + f.label +
                             "\xE2\x80\x9D doesn't exist any more. Pick another one.");
+        if (f.type == "url" && streamer::cleanUrl(s).empty())
+            throw UserError(m.name + ": \xE2\x80\x9C" + clip(s, 80) +
+                            "\xE2\x80\x9D is not a link. It should look like https://twitch.tv/yourname");
         if (f.type == "role" && !e.cache.findRole(gid, s).isObj())
             throw UserError(m.name + ": there is no role called \xE2\x80\x9C" + s + "\xE2\x80\x9D.");
     };
@@ -1213,6 +1220,63 @@ Json a_moduleSet(Engine& e, const Json& p) {
 Json a_modulePost(Engine& e, const Json& p) {
     std::string gid = gOf(e, p);
     return e.modules.postPanel(gid, MOD(p["id"]).id, IDV(p["channelId"], "channel"), BY);
+}
+
+// title and game: only for this stream, the saved ones stay
+Json a_streamLive(Engine& e, const Json& p) {
+    std::string gid = gOf(e, p);
+    return e.modules.goLive(gid, STR(p["title"], 200), STR(p["game"], 200), BY);
+}
+
+Json a_streamEnd(Engine& e, const Json& p) {
+    return e.modules.endLive(gOf(e, p), BY);
+}
+
+Json a_streamState(Engine& e, const Json& p) {
+    return e.modules.live(GID(p["gid"]));
+}
+
+Json a_streamLink(Engine& e, const Json& p) {
+    std::string gid = gOf(e, p);
+    Json ch = textChannel(e, gid, p["channelId"]);
+    return e.modules.postLink(gid, ch["id"].text(), STR(p["url"], 500), STR(p["title"], 250),
+                              STR(p["text"], 3000), BY);
+}
+
+// The saved copy of a server, and what was deleted
+Json a_guardState(Engine& e, const Json& p) {
+    return e.guard.state(gOf(e, p));
+}
+
+Json a_guardSave(Engine& e, const Json& p) {
+    return e.guard.saveNow(gOf(e, p));
+}
+
+Json a_guardRebuild(Engine& e, const Json& p) {
+    return e.guard.rebuild(gOf(e, p), p["ids"], BY);
+}
+
+Json a_guardCancel(Engine& e, const Json& p) {
+    return e.guard.cancel(gOf(e, p));
+}
+
+Json a_guardRoles(Engine& e, const Json& p) {
+    std::string gid = gOf(e, p);
+    return e.guard.giveRolesBack(gid, IDV(p["userId"], "user"), BY);
+}
+
+/// which command needs which level, and staff roles that can do more by hand than their level allows
+Json a_staffInfo(Engine& e, const Json& p) {
+    std::string gid = gOf(e, p);
+    Json levels = Json::array();
+    for (int l = staff::HELPER; l <= staff::ADMIN; l++) {
+        Json names = Json::array();
+        for (const auto& c : interactions::commands())
+            if (staff::needed(c.name) == l)
+                names.push(std::string(c.name));
+        levels.push(jobj({{"name", staff::nameOf(l)}, {"commands", names}}));
+    }
+    return jobj({{"levels", levels}, {"leaks", staff::leaks(e, gid)}});
 }
 
 Json a_tickets(Engine& e, const Json& p) {
@@ -1386,6 +1450,16 @@ const std::map<std::string, Fn>& table() {
                                                 {"moduleGet", a_moduleGet},
                                                 {"moduleSet", a_moduleSet},
                                                 {"modulePost", a_modulePost},
+                                                {"streamLive", a_streamLive},
+                                                {"streamEnd", a_streamEnd},
+                                                {"streamState", a_streamState},
+                                                {"streamLink", a_streamLink},
+                                                {"guardState", a_guardState},
+                                                {"guardSave", a_guardSave},
+                                                {"guardRebuild", a_guardRebuild},
+                                                {"guardCancel", a_guardCancel},
+                                                {"guardRoles", a_guardRoles},
+                                                {"staffInfo", a_staffInfo},
                                                 {"tickets", a_tickets},
                                                 {"ticketClose", a_ticketClose},
                                                 {"ticketText", a_ticketText},
@@ -1397,7 +1471,6 @@ const std::map<std::string, Fn>& table() {
     return t;
 }
 
-// namespace
 }  // namespace
 
 Json botInvoke(Engine& e, const std::string& name, const Json& params) {
@@ -1414,5 +1487,4 @@ std::vector<std::string> botApiNames() {
     return v;
 }
 
-// namespace vg
 }  // namespace vg

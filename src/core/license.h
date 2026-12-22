@@ -46,8 +46,5 @@ std::string publicKeyOf(const std::string& privateKeyHex);
 bool verifyFile(const std::string& data, const std::string& sig,
                 const std::string& publicKeyHex = kPublicKeyHex);
 
-// namespace license
 }  // namespace license
-
-// namespace vg
 }  // namespace vg

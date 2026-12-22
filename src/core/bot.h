@@ -14,6 +14,7 @@
 #include "config.h"
 #include "discord.h"
 #include "gateway.h"
+#include "guard.h"
 #include "modcfg.h"
 #include "modules.h"
 #include "perms.h"
@@ -262,11 +263,11 @@ public:
     Json state(const std::string& gid) const;
     std::vector<std::string> activeGuilds() const;
 
+    // tests: move the end of raid mode
     void setUntil(const std::string& gid, double t) {
         std::lock_guard<std::mutex> l(mu_);
         if (until_.count(gid))
             until_[gid] = t;
-        // tests: move the end of raid mode
     }
 
     // channel id -> previous tri-state
@@ -306,7 +307,6 @@ bool allowed(Engine& e, const Json& it, const std::string& perm);
 // INTERACTION_CREATE
 void handle(Engine& e, const Json& it);
 Json statsEmbed(Engine& e, const std::string& gid);
-// namespace interactions
 }  // namespace interactions
 
 // Presence (bot status + Rich Presence)
@@ -324,7 +324,6 @@ std::string fmtUptime(double sec);
 bool validClientId(const std::string& id);
 // playing 0, listening 2, watching 3, competing 5; -1 unknown
 long long activityType(const std::string& t);
-// namespace presence
 }  // namespace presence
 
 /// a connection to the Discord app on this computer (named pipe / unix socket). Windows + Linux versions are
@@ -422,6 +421,7 @@ public:
     AutoMod automod;
     Raid raid;
     Modules modules;
+    Guard guard;
     PresenceManager presence;
 
     // The panel's whitelist of actions (see botapi.cpp). Throws UserError / ApiError for things the person
@@ -565,5 +565,4 @@ private:
 Json botInvoke(Engine& e, const std::string& name, const Json& params);
 std::vector<std::string> botApiNames();
 
-// namespace vg
 }  // namespace vg

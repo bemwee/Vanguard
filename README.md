@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/banner.png" alt="Vanguard: moderate, protect and restore your Discord server" width="100%"></p>
+
 # Vanguard
 
 **A native Windows program to run, moderate and protect your Discord server.**
@@ -44,9 +46,10 @@ Compare the result with the checksum in the release notes.
 * 🪶 **One native program.** Written in C++, drawn with Direct3D 11. Nothing else needs to be installed.
 * 🛡️ **Moderation that stays out of your way:** warn, timeout, kick, ban, soft-ban and temp-ban with numbered cases, notes, templates and a live message feed.
 * 🤖 **Auto Moderation** for bad words, invites, links, scams, spam, mass mentions, caps, emoji and more. It also checks edited messages.
-* 🚨 **Anti-Raid and Anti-Nuke:** raid mode, lockdown that remembers (even after a restart), and a guard against hacked moderator accounts.
+* 🚨 **Anti-Raid and Anti-Nuke:** raid mode, lockdown that remembers (even after a restart), and a guard against rogue admins that takes their roles and puts deleted channels back, messages included.
 * 🎫 **Tickets, reports, suggestions, verify button, self-roles, event log** and a dozen more modules, each with its own page.
-* ⌨️ **45 slash commands** plus right-click commands, only shown to people allowed to use them.
+* ⌨️ **49 slash commands** plus right-click commands, only shown to people allowed to use them.
+* 🎥 **Streamer Mode:** press *Go live* and your server gets a card with your stream's picture and a Watch button. All your links fit in one card too.
 * 🔄 **Restore a server** into a new one: channels, roles, members who verified, and saved copies.
 * 🔒 **Private:** no telemetry, no accounts, no server of ours. Your token stays on your PC, encrypted with your Windows account.
 
@@ -58,7 +61,10 @@ Every module is **off until you switch it on**, has its own page, and can be set
 
 | Module | What it does |
 | --- | --- |
-| **Anti-Nuke** | a moderator who bans, kicks or deletes too much in a short time loses their roles (or is kicked or banned) and the owner is told |
+| **Anti-Nuke** | an admin who deletes, bans or kicks too much in a short time loses their roles (or is kicked or banned) and the owner is told. Then the deleted categories, channels and roles are made again, with their permissions and their last messages. `/rebuild` does it by hand |
+| **Your account** | optional: continue with Discord (Google comes later), and your name and picture show at the top. Your password is never seen, and nothing but the name and picture is kept |
+| **Looks** | 18 colour themes in three shapes (classic, round, square). The top bar and the icon follow the theme |
+| **Staff Levels** | each of your staff roles gets a level: helpers get the harmless commands, higher levels get kick, ban and the rest. Staff who type `!help` get a private list of their own commands |
 | **Event Log** | posts deleted and edited messages, joins, leaves, role, channel, ban and voice changes to a private channel |
 | **Bulk Actions** | ban a list of IDs, clean up everyone who joined in the last minutes, mute or move people in voice |
 | **Tickets** | a button opens a private channel for the member and your staff; closing it saves a transcript |
@@ -66,6 +72,7 @@ Every module is **off until you switch it on**, has its own page, and can be set
 | **Verify button, self-roles, keep roles** | a button to get in, buttons to pick roles, and roles that come back when someone rejoins. Roles with moderator powers are always refused |
 | **Auto replies and tags** | answer common questions; saved texts with `/tag` |
 | **Scheduled, sticky, auto clean-up** | repeated messages, a message that stays at the bottom, channels that empty themselves |
+| **Streamer Mode** | a live post for Twitch, YouTube, Kick, TikTok or any other link (`/live`, `/offline`), one card with all your links (`/links`), and single links as cards. It can also hide your keys and folders in the window while you stream |
 | **Name filter and watchlist** | fixes rude or "!!!" names; copies what a watched person writes to your team |
 | **Insights** | who on your team did how much, what happens most, who keeps coming up |
 
@@ -103,7 +110,7 @@ Chat and embeds from the panel, Rich Presence for the bot, a bot profile editor,
 * **No AI.** Auto Moderation uses rules you set. No message goes to an AI service.
 * **No cloud storage, no uploads to us, no subscriptions.** Premium keys are paid: a one-time purchase from the seller, outside the program, with a 14-day refund (see the [Terms](TERMS.md), section 5).
 * **It does save data on your PC**, including messages from your server, so features like the event log work. You can delete it at any time.
-* **Only two outside companies are contacted:** Discord (to run the bot) and GitHub (for updates, News and the revocation list).
+* **Only two outside companies are contacted:** Discord (to run the bot) and GitHub (for updates, News and the revocation list). Google is contacted only if you choose to sign in with it.
 * **Updates are signed.** A downloaded update is installed only if it carries the owner's Ed25519 signature.
 * **The computer ID** used for licences is an anonymous one-way hash and never leaves your PC.
 

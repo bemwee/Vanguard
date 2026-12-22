@@ -19,12 +19,15 @@
 #include <commdlg.h>
 #include <wincrypt.h>
 #include <dpapi.h>
+#include <wincodec.h>
 
 #pragma comment(lib, "crypt32.lib")
 #pragma comment(lib, "comdlg32.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "user32.lib")
+#pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "windowscodecs.lib")
 
 namespace vg {
 namespace winplat {
@@ -56,8 +59,7 @@ namespace {
 HWND g_owner = nullptr;
 
 // the same on every protect/unprotect call; it only makes the encrypted text useless to other programs that
-// call DPAPI without it
-// never change this: tokens saved by v11 could not be read any more
+// call DPAPI without it never change this: tokens saved by v11 could not be read any more
 const char kEntropy[] = "Vanguard v11 settings";
 
 bool dpapiProtect(const std::string& plain, std::string& cipher) {
@@ -110,9 +112,8 @@ std::string runDialog(bool save, const std::string& title, const std::string& sp
     std::wstring wtitle = toWide(title);
     std::vector<wchar_t> file(32768, L'\0');
     std::wstring sug = toWide(suggested);
-    for (size_t i = 0; i < sug.size() && i + 1 < file.size();
-         // a suggested name, never a path: strip folders and characters Windows rejects
-         i++) {
+    // a suggested name, never a path: strip folders and characters Windows rejects
+    for (size_t i = 0; i < sug.size() && i + 1 < file.size(); i++) {
         wchar_t c = sug[i];
         if (c == L'\\' || c == L'/' || c == L':' || c == L'*' || c == L'?' || c == L'"' || c == L'<' ||
             c == L'>' || c == L'|' || c < 32)
@@ -183,7 +184,44 @@ bool startAgain(const std::string& exe) {
     return true;
 }
 
-// namespace
+template <class T>
+struct Com {
+    T* p = nullptr;
+
+    ~Com() {
+        if (p)
+            p->Release();
+    }
+
+    T** operator&() { return &p; }
+
+    T* operator->() { return p; }
+};
+
+// Windows' own picture reader: PNG, JPEG, GIF and WebP
+bool decodeImage(const std::string& file, int size, std::string& pixels) {
+    Com<IWICImagingFactory> wic;
+    Com<IWICStream> stream;
+    Com<IWICBitmapDecoder> decoder;
+    Com<IWICBitmapFrameDecode> frame;
+    Com<IWICBitmapScaler> scaler;
+    Com<IWICFormatConverter> rgba;
+    const UINT n = (UINT)size;
+    pixels.resize((size_t)size * size * 4);
+    return SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                      IID_PPV_ARGS(&wic))) &&
+           SUCCEEDED(wic->CreateStream(&stream)) &&
+           SUCCEEDED(stream->InitializeFromMemory((BYTE*)file.data(), (DWORD)file.size())) &&
+           SUCCEEDED(
+               wic->CreateDecoderFromStream(stream.p, nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) &&
+           SUCCEEDED(decoder->GetFrame(0, &frame)) && SUCCEEDED(wic->CreateBitmapScaler(&scaler)) &&
+           SUCCEEDED(scaler->Initialize(frame.p, n, n, WICBitmapInterpolationModeFant)) &&
+           SUCCEEDED(wic->CreateFormatConverter(&rgba)) &&
+           SUCCEEDED(rgba->Initialize(scaler.p, GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone,
+                                      nullptr, 0, WICBitmapPaletteTypeCustom)) &&
+           SUCCEEDED(rgba->CopyPixels(nullptr, n * 4, (UINT)pixels.size(), (BYTE*)&pixels[0]));
+}
+
 }  // namespace
 
 std::string exePath() {
@@ -219,16 +257,12 @@ void fillPlatform(Platform& p) {
         std::string spec = dot == std::string::npos ? "*.*" : "*" + name.substr(dot);
         return runDialog(true, title, spec, name);
     };
+    p.decodeImage = decodeImage;
     p.restart = [](const std::string& exe) {
         return startAgain(exe);
     };
 }
 
-// namespace winplat
 }  // namespace winplat
-
-// namespace vg
 }  // namespace vg
-
-// _WIN32
-#endif
+#endif  // _WIN32

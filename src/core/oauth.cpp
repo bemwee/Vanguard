@@ -397,17 +397,25 @@ int CallbackServer::handle(const std::string& target, std::string& html) {
         p[urlDecode(part.substr(0, e))] = e == std::string::npos ? "" : urlDecode(part.substr(e + 1));
     }
     if (p.count("error")) {
-        html =
-            page("Not verified", "You cancelled, so nothing was saved. You can try the link again.", false);
+        if (signIn) {
+            ev("cancelled", "");
+            html =
+                page("Not signed in", "You cancelled, so nothing was saved. You can close this page.", false);
+        } else
+            html = page("Not verified", "You cancelled, so nothing was saved. You can try the link again.",
+                        false);
         return 200;
     }
     if (!state_.empty() && p["state"] != state_) {
-        html = page("Link not valid", "This link doesn't match. Ask for a fresh verify link.", false);
+        html = page("Link not valid",
+                    signIn ? "This link doesn't match. Start the login from Vanguard again."
+                           : "This link doesn't match. Ask for a fresh verify link.",
+                    false);
         return 400;
     }
     std::string code = p["code"];
     if (code.empty()) {
-        html = page("Nothing received", "Discord didn't send a code. Please try the link again.", false);
+        html = page("Nothing received", "There was no code in the answer. Please try again.", false);
         return 400;
     }
     std::pair<std::string, std::string> who;
@@ -419,8 +427,13 @@ int CallbackServer::handle(const std::string& target, std::string& html) {
         return 502;
     } catch (const std::exception& e) {
         ev("error", e.what());
-        html = page("Something went wrong", "Please try again in a minute.", false);
+        html = page("Something went wrong",
+                    signIn ? "Go back to Vanguard and try again." : "Please try again in a minute.", false);
         return 500;
+    }
+    if (signIn) {
+        html = page("You're signed in", "You can close this page and go back to Vanguard.", true);
+        return 200;
     }
     ev("verified", (who.second.empty() ? who.first : who.second) + " verified");
     html = page("You're verified", "Thanks! You can close this page now.", true);
@@ -604,5 +617,4 @@ void CallbackServer::stop() {
     g_connCv.wait_for(l, std::chrono::seconds(8), [] { return g_active.load() == 0; });
 }
 
-// namespace vg
 }  // namespace vg

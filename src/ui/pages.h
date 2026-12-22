@@ -8,7 +8,7 @@ namespace vg {
 std::unique_ptr<PageBase> MakeRestorePage(Page p);
 // Moderation, ModTools, Cases, AntiRaid, AutoMod, ModButtons, Slash
 std::unique_ptr<PageBase> MakeModPage(Page p);
-// EventLog, AntiNuke, Tickets, Reports, SelfRoles, Replies, Schedule, Names, Bulk, Insights
+// EventLog, AntiNuke, Tickets, Reports, SelfRoles, Replies, Schedule, Names, Streamer, Staff, Bulk, Insights
 std::unique_ptr<PageBase> MakeModulePage(Page p);
 // Chat, SrvChannels, SrvMembers, Logs, Database
 std::unique_ptr<PageBase> MakeSrvPage(Page p);
@@ -16,7 +16,7 @@ std::unique_ptr<PageBase> MakeSrvPage(Page p);
 std::unique_ptr<PageBase> MakeBotPage(Page p);
 // Settings, License, News, Updates, Owner
 std::unique_ptr<PageBase> MakeAppPage(Page p);
+std::unique_ptr<PageBase> MakeInfoPage(Page p);
 // any page (never null)
 std::unique_ptr<PageBase> MakePage(Page p);
-// namespace vg
 }  // namespace vg

@@ -5,6 +5,4 @@ AnimStore& Anim() {
     static AnimStore s;
     return s;
 }
-
-// namespace vg
 }  // namespace vg

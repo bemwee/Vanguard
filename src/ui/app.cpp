@@ -1,18 +1,20 @@
 #include "app.h"
 #include <algorithm>
 #include <cmath>
+#include "account.h"
+#include "logo.h"
 #include "pages.h"
 
 namespace vg {
 
 const char* PageKey(Page p) {
     static const char* const k[] = {
-        "dashboard",  "connect",  "channels", "members",  "verify",      "backups",    "activity",
-        "moderation", "modtools", "cases",    "antiraid", "automod",     "modbuttons", "slash",
-        "eventlog",   "antinuke", "tickets",  "reports",  "selfroles",   "replies",    "schedule",
-        "names",      "bulk",     "insights", "chat",     "srvchannels", "srvmembers", "logs",
-        "database",   "bots",     "profile",  "presence", "modules",     "customize",  "settings",
-        "license",    "news",     "updates",  "owner"};
+        "dashboard",  "connect",  "channels", "members",  "verify",    "backups",    "activity",
+        "moderation", "modtools", "cases",    "antiraid", "automod",   "modbuttons", "slash",
+        "eventlog",   "antinuke", "tickets",  "reports",  "selfroles", "replies",    "schedule",
+        "names",      "streamer", "staff",    "bulk",     "insights",  "chat",       "srvchannels",
+        "srvmembers", "logs",     "database", "bots",     "profile",   "presence",   "modules",
+        "customize",  "info",     "settings", "license",  "news",      "updates",    "owner"};
     return (int)p >= 0 && (int)p < (int)Page::Count ? k[(int)p] : "";
 }
 
@@ -49,6 +51,7 @@ const std::vector<NavGroup>& Nav() {
         {"PROTECT & HELP",
          {{Page::AntiNuke, "Anti-Nuke", Icon::Shield},
           {Page::EventLog, "Event Log", Icon::Activity},
+          {Page::Staff, "Staff Levels", Icon::Users},
           {Page::Bulk, "Bulk Actions", Icon::Ban},
           {Page::Tickets, "Tickets", Icon::Mail},
           {Page::Reports, "Reports & Ideas", Icon::Alert},
@@ -56,6 +59,7 @@ const std::vector<NavGroup>& Nav() {
           {Page::Replies, "Auto Replies & Tags", Icon::Chat},
           {Page::Schedule, "Channel Helpers", Icon::Clock},
           {Page::Names, "Names & Watchlist", Icon::Search},
+          {Page::Streamer, "Streamer Mode", Icon::Play},
           {Page::Insights, "Insights", Icon::Signal}}},
         {"SERVER",
          {{Page::Chat, "Chat", Icon::Chat},
@@ -70,7 +74,8 @@ const std::vector<NavGroup>& Nav() {
           {Page::Modules, "Modules", Icon::Modules},
           {Page::Customize, "Customize", Icon::Brush}}},
         {"APP",
-         {{Page::Settings, "Settings", Icon::Gear},
+         {{Page::Info, "Info", Icon::Info},
+          {Page::Settings, "Settings", Icon::Gear},
           {Page::License, "License", Icon::Key},
           {Page::News, "News", Icon::Mail},
           {Page::Updates, "Updates", Icon::Download},
@@ -80,7 +85,6 @@ const std::vector<NavGroup>& Nav() {
 }
 
 constexpr float kSide = 236.f;
-// namespace
 }  // namespace
 
 // Fetch
@@ -260,6 +264,7 @@ bool App::ServerBar(const char* idPrefix, bool withBot) {
             if (ui::Select((pre + ".server").c_str(), "Server", idx, names, std::min(w[0], 380.f)))
                 SetGid(botGuilds_[(size_t)idx].first);
             ImGui::SameLine(0.f, 14.f);
+            ui::Wrap(128.f);
             ImGui::BeginGroup();
             ui::Nudge(18.f);
             if (ui::Btn((pre + ".refresh").c_str(), "Refresh", Icon::Restore, BtnStyle::Ghost)) {
@@ -269,6 +274,7 @@ bool App::ServerBar(const char* idPrefix, bool withBot) {
             ImGui::EndGroup();
             if (withBot) {
                 ImGui::SameLine(0.f, 24.f);
+                ui::Wrap(270.f);
                 ImGui::BeginGroup();
                 ui::Nudge(18.f);
                 BotButton();
@@ -332,6 +338,16 @@ void App::Frame(ImVec2 display) {
         ApplyTheme(ui_["theme"].asStr().c_str());
         appliedTheme_ = ui_["theme"].asStr();
     }
+    if (ui_["shape"].isStr() && ui_["shape"].asStr() != appliedShape_) {
+        ApplyShape(ui_["shape"].asStr().c_str());
+        appliedShape_ = ui_["shape"].asStr();
+    }
+    if (!asked_ && st_["banned"].asStr().empty()) {
+        asked_ = true;
+        if (st_["account"]["ask"].asBool())
+            OpenAccount(*this, true);
+    }
+    ui::SetHidden(st_["cfg"]["options"]["hide_private"].asBool());
     motion_ = !ui_["motion"].isBool() || ui_["motion"].asBool();
     pageT_ = motion_ ? std::min(1.f, pageT_ + ImGui::GetIO().DeltaTime / 0.28f) : 1.f;
     ImGui::SetNextWindowPos(ImVec2(0, 0));
@@ -365,7 +381,7 @@ void App::DrawSidebar(ImVec2 display) {
     ImGui::SetCursorPos(ImVec2(0, 0));
     // brand
     ImVec2 bp = ImGui::GetCursorScreenPos();
-    DrawIcon(dl, Icon::Shield, ImVec2(bp.x + 36.f, bp.y + 38.f), 26.f, col::accentHi, 2.f);
+    DrawLogo(dl, ImVec2(bp.x + 35.f, bp.y + 39.f), 28.f);
     Txt(dl, F.mid, ImVec2(bp.x + 58.f, bp.y + 22.f), col::text, "Vanguard");
     Txt(dl, F.small, ImVec2(bp.x + 58.f, bp.y + 44.f), col::textMute, ("v" + st_["version"].asStr()).c_str());
     ImGui::Dummy(ImVec2(kSide, 74.f));
@@ -433,11 +449,11 @@ void App::DrawSidebar(ImVec2 display) {
             float h = Anim().Smooth(gid, hov ? 1.f : 0.f, 14.f),
                   s = Anim().Smooth(gid + 7, sel ? 1.f : 0.f, 14.f, sel ? 1.f : 0.f);
             if (s > 0.01f) {
-                dl->AddRectFilled(mn, mx, Fade(Mix(col::sidebar, col::accentDim, 0.55f), s), 9.f);
+                dl->AddRectFilled(mn, mx, Fade(Mix(col::sidebar, col::accentDim, 0.55f), s), Corner(9.f));
                 dl->AddRectFilled(ImVec2(mn.x, mn.y + 8.f), ImVec2(mn.x + 3.f, mx.y - 8.f),
                                   Fade(col::accent, s), 2.f);
             } else if (h > 0.01f)
-                dl->AddRectFilled(mn, mx, Fade(col::card, h), 9.f);
+                dl->AddRectFilled(mn, mx, Fade(col::card, h), Corner(9.f));
             ImU32 tc = Mix(Mix(col::textDim, col::text, h), col::text, s);
             DrawIcon(dl, it->ic, ImVec2(mn.x + 26.f, (mn.y + mx.y) * .5f), 18.f, Mix(tc, col::accentHi, s),
                      1.6f);
@@ -447,8 +463,8 @@ void App::DrawSidebar(ImVec2 display) {
                 ImVec2 ts = TextSz(F.small, n.c_str());
                 ImVec2 a(mx.x - ts.x - 22.f, (mn.y + mx.y) * .5f - 9.f),
                     b(mx.x - 8.f, (mn.y + mx.y) * .5f + 9.f);
-                dl->AddRectFilled(a, b, Fade(col::accent), 9.f);
-                TxtC(dl, F.small, a, b, IM_COL32(255, 255, 255, 255), n.c_str());
+                dl->AddRectFilled(a, b, Fade(col::accent), Corner(9.f));
+                TxtC(dl, F.small, a, b, TextOn(col::accent), n.c_str());
             }
             if (it->p == Page::Updates && st_["update"]["available"].asBool())
                 dl->AddCircleFilled(ImVec2(mx.x - 16.f, (mn.y + mx.y) * .5f), 4.f, Fade(col::warn), 12);
@@ -468,6 +484,9 @@ void App::DrawUpdateBanner() {
     const Json& u = st_["update"];
     if (page_ == Page::Updates)
         return;
+    // starts below the account at the top right
+    if (!u["installed"].asStr().empty() || u["available"].asBool())
+        ui::Nudge(50.f);
     if (!u["installed"].asStr().empty()) {
         ui::Callout("Version " + u["installed"].asStr() + " is installed. Restart Vanguard to use it.", 3);
         if (ui::Btn("banner.restart", "Restart now", Icon::Restore))
@@ -497,6 +516,7 @@ void App::DrawContent(ImVec2 display) {
     ImGui::SetCursorPos(ImVec2(32.f, 28.f + (1.f - a) * 14.f));
     ImGui::BeginGroup();
     ui::BeginFrame(w);
+    DrawAccount(*this, w);
     DrawUpdateBanner();
     if ((size_t)page_ < pages_.size())
         pages_[(size_t)page_]->Draw(*this);
@@ -512,8 +532,8 @@ void App::DrawBanned(ImVec2 display) {
     float w = std::min(560.f, display.x - 60.f);
     ImVec2 mn((display.x - w) * .5f, display.y * .5f - 190.f), mx(mn.x + w, display.y * .5f + 190.f);
     GlowRect(dl, mn, mx, 16.f, col::accent, 30.f, 0.3f);
-    dl->AddRectFilled(mn, mx, col::card, 16.f);
-    dl->AddRect(mn, mx, col::borderHi, 16.f, 0, 1.f);
+    dl->AddRectFilled(mn, mx, col::card, Corner(16.f));
+    dl->AddRect(mn, mx, col::borderHi, Corner(16.f), 0, 1.f);
     DrawIcon(dl, Icon::Ban, ImVec2((mn.x + mx.x) * .5f, mn.y + 56.f), 44.f, col::accent, 2.4f);
     TxtC(dl, F.title, ImVec2(mn.x, mn.y + 90.f), ImVec2(mx.x, mn.y + 134.f), col::text, "Access revoked");
     std::string msg = st_["banned"].asStr();
@@ -521,7 +541,7 @@ void App::DrawBanned(ImVec2 display) {
     ImVec2 ms = F.body->CalcTextSizeA(F.body->FontSize, 100000.f, w - 80.f, msg.c_str());
     dl->AddText(F.body, F.body->FontSize, ImVec2(mn.x + 40.f, mn.y + 150.f), col::textDim, msg.c_str(),
                 nullptr, w - 80.f);
-    std::string mid = "Machine ID:  " + st_["machine_id"].asStr();
+    std::string mid = "Machine ID:  " + ui::Private(st_["machine_id"].asStr());
     float y = mn.y + 150.f + ms.y + 22.f;
     TxtC(dl, F.body, ImVec2(mn.x, y), ImVec2(mx.x, y + 22.f), col::textMute, mid.c_str());
     ImGui::SetCursorScreenPos(ImVec2((mn.x + mx.x) * .5f - 90.f, y + 40.f));
@@ -531,5 +551,4 @@ void App::DrawBanned(ImVec2 display) {
     }
 }
 
-// namespace vg
 }  // namespace vg

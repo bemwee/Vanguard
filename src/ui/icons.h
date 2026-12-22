@@ -43,11 +43,12 @@ enum class Icon {
     Restore,
     Activity,
     Ban,
-    Square
+    Square,
+    Play,
+    Info
 };
 
 // `c` is the centre, `size` the icon's box size in pixels.
 void DrawIcon(ImDrawList* dl, Icon ic, ImVec2 c, float size, ImU32 col, float thickness = 1.6f);
 
-// namespace vg
 }  // namespace vg

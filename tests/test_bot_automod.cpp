@@ -19,17 +19,17 @@ static bool send(Rig& r, const std::string& uid, const std::string& text, const 
 }
 
 TEST(automod_off_does_nothing_and_bots_are_ignored) {
+    // not enabled yet
     Rig r;
     r.ready();
-    // not enabled yet
     CHECK(!send(r, "21", "join discord.gg/abcdef"));
+    // bots are never checked
     r.setAutomod(jobj({{"badwords", "darn"}}));
     CHECK(send(r, "21", "darn"));
-    // bots are never checked
     CHECK(!send(r, "900", "darn"));
+    // direct messages are not our business
     Json dm = r.msg("21", "hi");
     dm.erase("guild_id");
-    // direct messages are not our business
     r.E().dispatch("MESSAGE_CREATE", dm);
 }
 
@@ -42,9 +42,9 @@ TEST(automod_badwords_whole_words_leet_and_phrases) {
     CHECK(send(r, "21", "what the fudge!"));
     CHECK(send(r, "21", "well heck yes"));
     CHECK(send(r, "21", "$p@m fudge"));
+    // whole words only; phrases need all words
     CHECK(!send(r, "21", "darnation"));
     CHECK(!send(r, "21", "hello there"));
-    // whole words only; phrases need all words
     CHECK(!send(r, "21", "heck no"));
     auto cases = r.E().store.listCases("1");
     (void)cases;
@@ -53,9 +53,9 @@ TEST(automod_badwords_whole_words_leet_and_phrases) {
 }
 
 TEST(automod_invites_links_mentions_caps) {
+    // @everyone may not ping everyone
     Rig r;
     r.ready();
-    // @everyone may not ping everyone
     r.d.guilds["1"].roles[0]["permissions"] = std::to_string(1071698660929ULL & ~(1ULL << 17));
     r.E().ensureGuild("1", true);
     r.setAutomod(jobj({{"badwords_on", false},
@@ -73,28 +73,28 @@ TEST(automod_invites_links_mentions_caps) {
     CHECK(!send(r, "21", "gif https://tenor.com/view/x"));
     CHECK(!send(r, "21", "https://media.tenor.com/a.gif"));
     CHECK(!send(r, "21", "https://www.example.org/page?q=1"));
-    CHECK(send(r, "21", "https://tenor.com.evil.io/x"));
     // look-alike hosts are not allowed
+    CHECK(send(r, "21", "https://tenor.com.evil.io/x"));
     CHECK(send(r, "21", "https://user@evil.io/x"));
     CHECK(!send(r, "21", "see https://cdn.discordapp.com/attachments/1/2/a.png"));
     Json m3 = r.post("21", "hey");
     m3["mentions"] = jarr({jobj({{"id", "1"}}), jobj({{"id", "2"}}), jobj({{"id", "3"}})});
     r.E().dispatch("MESSAGE_CREATE", m3);
     CHECK(deleted(r, m3));
+    // the same person twice counts once
     Json m2 = r.post("21", "hey");
     m2["mentions"] = jarr({jobj({{"id", "1"}}), jobj({{"id", "1"}}), jobj({{"id", "2"}})});
     r.E().dispatch("MESSAGE_CREATE", m2);
-    // the same person twice counts once
     CHECK(!deleted(r, m2));
+    // roles count too
     Json mr = r.post("21", "hey");
     mr["mentions"] = jarr({jobj({{"id", "1"}}), jobj({{"id", "2"}})});
     mr["mention_roles"] = jarr({"70"});
     r.E().dispatch("MESSAGE_CREATE", mr);
-    // roles count too
     CHECK(deleted(r, mr));
+    // a mod is exempt (manage messages)
     CHECK(send(r, "21", "hello @everyone"));
     CHECK(send(r, "21", "@here look"));
-    // a mod is exempt (manage messages)
     CHECK(!send(r, "11", "hello @everyone"));
     CHECK(send(r, "21", "THIS IS REALLY LOUD TEXT"));
     CHECK(!send(r, "21", "OK FINE"));
@@ -112,15 +112,15 @@ TEST(automod_spam) {
                        {"spam_count", 4},
                        {"spam_seconds", 30},
                        {"timeout_after", 0}}));
+    // 4 messages in 30 s
     CHECK(!send(r, "21", "one"));
     CHECK(!send(r, "21", "two"));
     CHECK(!send(r, "21", "three"));
-    // 4 messages in 30 s
     CHECK(send(r, "21", "four"));
     // counter reset after a hit
     CHECK(!send(r, "21", "five"));
-    CHECK(!send(r, "22", "a"));
     // other people have their own count
+    CHECK(!send(r, "22", "a"));
     CHECK(!send(r, "22", "b"));
 }
 
@@ -132,15 +132,15 @@ TEST(automod_duplicates) {
                        {"spam_on", false},
                        {"dupes_count", 3},
                        {"timeout_after", 0}}));
-    CHECK(!send(r, "22", "same"));
-    CHECK(!send(r, "22", "same"));
     // the third equal message (ignoring case / spaces)
+    CHECK(!send(r, "22", "same"));
+    CHECK(!send(r, "22", "same"));
     CHECK(send(r, "22", "Same "));
     // counting starts over after a hit
     CHECK(!send(r, "22", "same"));
-    CHECK(!send(r, "22", "   "));
-    CHECK(!send(r, "22", "   "));
     // blank messages never count as duplicates
+    CHECK(!send(r, "22", "   "));
+    CHECK(!send(r, "22", "   "));
     CHECK(!send(r, "22", "   "));
 }
 
@@ -149,15 +149,15 @@ TEST(automod_exemptions) {
     r.ready();
     r.setAutomod(
         jobj({{"badwords", "darn"}, {"spam_on", false}, {"dupes_on", false}, {"exempt_roles", "Member"}}));
-    CHECK(!send(r, "21", "darn"));
     // alice and bob have the exempt role
+    CHECK(!send(r, "21", "darn"));
     CHECK(!send(r, "22", "darn"));
     r.setAutomod(
         jobj({{"badwords", "darn"}, {"spam_on", false}, {"dupes_on", false}, {"exempt_roles", "boss, vip"}}));
+    // boss role, mod (manage messages), owner
     CHECK(send(r, "21", "darn"));
     CHECK(!send(r, "23", "darn"));
     CHECK(!send(r, "11", "darn"));
-    // boss role, mod (manage messages), owner
     CHECK(!send(r, "10", "darn"));
     r.setAutomod(
         jobj({{"badwords", "darn"}, {"spam_on", false}, {"dupes_on", false}, {"ignore_mods", false}}));
@@ -189,8 +189,8 @@ TEST(automod_strikes_escalation_and_dm) {
     CHECK(send(r, "21", "darn"));
     CHECK(r.member("21")["communication_disabled_until"].isStr());
     CHECK(contains(r.dmsTo("21")[1], "timed out for 5 minute"));
-    CHECK(send(r, "21", "darn"));
     // kicked at 3
+    CHECK(send(r, "21", "darn"));
     CHECK(r.member("21").isNull());
     CHECK_EQ(r.E().store.listCases("1").size(), (size_t)2);
     CHECK_EQ(r.E().store.listCases("1")[0]["action"].asStr(), "kick");
@@ -220,8 +220,8 @@ TEST(automod_options_delete_dm_log_and_events) {
                        {"delete", false},
                        {"warn_dm", false},
                        {"log_channel", "#modlog"}}));
-    CHECK(!send(r, "21", "darn"));
     // deleting off, DM off
+    CHECK(!send(r, "21", "darn"));
     CHECK_EQ(r.dmsTo("21").size(), (size_t)0);
     auto log = r.sentTo("101");
     CHECK_EQ(log.size(), (size_t)1);
@@ -237,14 +237,14 @@ TEST(automod_options_delete_dm_log_and_events) {
             CHECK_EQ(ev.data["strike"].asInt(), 1LL);
         }
     CHECK(sawAutomod);
+    // by id too
     r.setAutomod(
         jobj({{"badwords", "darn"}, {"spam_on", false}, {"dupes_on", false}, {"log_channel", "101"}}));
     send(r, "21", "darn");
-    // by id too
     CHECK_EQ(r.sentTo("101").size(), (size_t)2);
+    // closed DMs don't stop the punishment
     r.d.force429 = 0;
     r.d.noDm.insert("22");
-    // closed DMs don't stop the punishment
     CHECK(send(r, "22", "darn"));
 }
 
@@ -310,16 +310,16 @@ TEST(raid_join_rate_starts_raid_mode_and_punishes) {
     CHECK(!e.raid.active("1"));
     CHECK(r.member(a).isObj());
     CHECK(r.member(b).isObj());
+    // the third join trips it and is kicked
     e.dispatch("GUILD_MEMBER_ADD", joinEv(r, c, "c"));
     CHECK(e.raid.active("1"));
-    // the third join trips it and is kicked
     CHECK(r.member(c).isNull());
     Json st = e.raid.state("1");
     CHECK(st["on"].asBool());
     CHECK(st["left"].asInt() > 280 && st["left"].asInt() <= 300);
     CHECK(!st["locked"].asBool());
-    e.dispatch("GUILD_MEMBER_ADD", joinEv(r, d4, "d"));
     // raid mode: everyone new is kicked
+    e.dispatch("GUILD_MEMBER_ADD", joinEv(r, d4, "d"));
     CHECK(r.member(d4).isNull());
     // earlier joiners are left alone
     CHECK(r.member(a).isObj());
@@ -418,9 +418,9 @@ TEST(raid_ends_by_itself_and_can_lock_the_server) {
         CHECK_EQ(ow.size(), (size_t)1);
         CHECK((permBits(ow.at(0)["deny"]) & P::SEND_MESSAGES) != 0);
     }
+    // the ticker ends it
     e.raid.setUntil("1", nowSec() - 1);
     e.tick();
-    // the ticker ends it
     CHECK(!e.raid.active("1"));
     // ...and lifts the lock
     for (size_t i = 0; i < 2; i++)
@@ -430,11 +430,11 @@ TEST(raid_ends_by_itself_and_can_lock_the_server) {
         if (hasText(m, "Raid mode OFF"))
             off = true;
     CHECK(off);
-    e.raid.end("1");
     // ending twice is harmless
+    e.raid.end("1");
     CHECK(contains(e.raid.end("1")["text"].asStr(), "OFF"));
-    Json started = e.raid.start("1", 0, "manual");
     // at least a minute
+    Json started = e.raid.start("1", 0, "manual");
     CHECK(contains(started["text"].asStr(), "1 minute"));
 }
 

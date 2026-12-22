@@ -34,8 +34,8 @@ TEST(ui_connect_saves_the_token_and_connects) {
     Ui u;
     u.go(Page::Connect);
     CHECK(!u.st()["connected"].asBool());
-    u.click("con.connect");
     // nothing typed yet: a friendly nudge, not a crash
+    u.click("con.connect");
     u.secs(0.3);
     CHECK(u.seen("Paste your bot token"));
     u.type("con.token.in", u.r.d.botToken);
@@ -90,8 +90,8 @@ TEST(ui_channels_tick_untick_and_copy) {
     u.idle();
     CHECK_EQ(u.st()["channel_counts"].at(1).asInt(), 6LL);
     CHECK_EQ(u.st()["channel_counts"].at(0).asInt(), 6LL);
-    CHECK(u.click("ch.list#0"));
     // one row unticked
+    CHECK(u.click("ch.list#0"));
     CHECK_EQ(u.st()["channel_counts"].at(0).asInt(), 5LL);
     u.click("ch.untick");
     CHECK_EQ(u.st()["channel_counts"].at(0).asInt(), 0LL);
@@ -100,8 +100,8 @@ TEST(ui_channels_tick_untick_and_copy) {
     u.type("ch.search", "rules");
     u.idle();
     CHECK(u.seen("shown"));
-    u.click("ch.untick");
     // only the shown ones: "rules" and the INFO folder it sits in
+    u.click("ch.untick");
     CHECK_EQ(u.st()["channel_counts"].at(0).asInt(), 4LL);
     u.type("ch.search", "");
     u.idle();
@@ -111,8 +111,8 @@ TEST(ui_channels_tick_untick_and_copy) {
     u.idle();
     CHECK(u.dialogOpen());
     CHECK(u.seen("Copy these channels"));
-    u.dialogCancel();
     // cancelling copies nothing
+    u.dialogCancel();
     CHECK_EQ(targetChannels(u), 0u);
     u.click("ch.bar.go");
     u.idle();
@@ -131,9 +131,9 @@ TEST(ui_channels_dry_run_changes_nothing) {
     u.idle();
     u.click("ch.bar.dry");
     CHECK(u.st()["cfg"]["options"]["dry_run"].asBool());
+    // a dry run needs no "are you sure"
     u.click("ch.bar.go");
     u.idle();
-    // a dry run needs no "are you sure"
     CHECK(!u.dialogOpen());
     CHECK_EQ(targetChannels(u), 0u);
 }
@@ -158,9 +158,9 @@ TEST(ui_members_filters_ticks_and_pull) {
     CHECK_EQ(mc.at(2).asInt(), 5LL);
     CHECK_EQ(mc.at(1).asInt(), 3LL);
     CHECK(u.seen("alice") || u.seen("Ali"));
+    // "Verified" hides the one who never authorized
     u.click("mem.filter#1");
     u.idle();
-    // "Verified" hides the one who never authorized
     CHECK(!u.seen("dave"));
     u.click("mem.filter#2");
     u.idle();
@@ -170,9 +170,9 @@ TEST(ui_members_filters_ticks_and_pull) {
     u.click("mem.untick");
     u.idle();
     CHECK_EQ(u.st()["member_counts"].at(0).asInt(), 0LL);
+    // only verified members are "ready"
     u.click("mem.tick");
     u.idle();
-    // only verified members are "ready"
     CHECK_EQ(u.st()["member_counts"].at(0).asInt(), 3LL);
     u.type("mem.search", "bob");
     u.idle();
@@ -181,10 +181,10 @@ TEST(ui_members_filters_ticks_and_pull) {
     u.type("mem.search", "");
     u.idle();
     size_t before = targetMembers(u);
+    // refused with a reason, nothing happens
     u.click("mem.bar.go");
     u.idle();
     CHECK(u.seen("Client Secret"));
-    // refused with a reason, nothing happens
     CHECK_EQ(targetMembers(u), before);
     u.r.noDelay();
     u.r.call("app.setCfg", jobj({{"key", "client_id"}, {"value", "123456789012345678"}}));
@@ -221,13 +221,13 @@ TEST(ui_members_export_not_verified_and_import_logins) {
     // dave is verified now
     CHECK_EQ(u.st()["member_counts"].at(1).asInt(), 4LL);
     u.picks["Pick a logins file"] = u.r.home() + "/nope.csv";
+    // a missing file says so instead of crashing
     u.click("mem.import");
     u.idle();
-    // a missing file says so instead of crashing
     CHECK(u.seen("import") || u.seen("Couldn"));
+    // cancelling the chooser does nothing
     u.picks.erase("Pick a logins file");
     u.click("mem.import");
-    // cancelling the chooser does nothing
     u.idle();
 }
 
@@ -238,8 +238,8 @@ TEST(ui_verify_page_needs_the_secret_then_runs) {
     u.go(Page::Verify);
     u.idle();
     CHECK(u.seen("Client Secret"));
-    u.click("ver.open");
     // the shortcut to where it is set
+    u.click("ver.open");
     CHECK_EQ(std::string(PageKey(u.page())), "connect");
     // set it up the way a person would
     u.go(Page::Connect);
@@ -259,8 +259,8 @@ TEST(ui_verify_page_needs_the_secret_then_runs) {
     u.click("ver.copy");
     CHECK(std::string(ImGui::GetClipboardText() ? ImGui::GetClipboardText() : "").find("oauth2/authorize") !=
           std::string::npos);
-    u.click("ver.start");
     // the same button now stops it
+    u.click("ver.start");
     u.idle();
     CHECK(!u.st()["verify"]["running"].asBool());
 }
@@ -298,9 +298,9 @@ TEST(ui_activity_shows_and_filters_the_log) {
     u.go(Page::Activity);
     u.idle();
     CHECK(u.seen("Something broke on purpose"));
+    // Errors only
     u.click("act.level#2");
     u.idle();
-    // Errors only
     CHECK(u.seen("Something broke on purpose"));
     u.click("act.level#1");
     u.idle();

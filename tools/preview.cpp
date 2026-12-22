@@ -1,6 +1,7 @@
 // preview.cpp - headless software renderer for the Vanguard UI (dev tool, not shipped).
 // Runs the real UI code with a simulated clock/mouse, rasterises ImDrawData on the CPU and writes PPM frames.
-// usage: preview <outdir> shots|tour [width height]
+// usage: preview <outdir> [--mod|--owner] [--small] [--look theme:shape] [--name <account>] [--ask]
+//                [--open <dropdown id>] [page ...]
 #include "imgui.h"
 #include "../tests/ui/uirig.h"
 #include <algorithm>
@@ -14,8 +15,8 @@ using namespace vg;
 using namespace uirig;
 
 struct Raster {
-    int W, H;
     // RGB float
+    int W, H;
     std::vector<float> px;
     unsigned char* tex = nullptr;
     int tw = 0, th = 0;
@@ -160,22 +161,54 @@ static void shot(Ui& u, Raster& R, const std::string& name) {
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::fprintf(stderr, "usage: preview <outdir> [--mod|--owner] [page ...]\n");
+        std::fprintf(stderr,
+                     "usage: preview <outdir> [--mod|--owner] [--small] [--open <dropdown id>] [page ...]\n");
         return 1;
     }
     dirOut = argv[1];
     mkdir(argv[1], 0755);
-    std::string mode;
+    std::string mode, open, look, name;
+    bool ask = false;
+    bool small = false;
     std::vector<std::string> only;
     for (int i = 2; i < argc; i++) {
         std::string a = argv[i];
         if (a == "--mod" || a == "--owner")
             mode = a;
+        else if (a == "--small")
+            small = true;
+        else if (a == "--open" && i + 1 < argc)
+            open = argv[++i];
+        else if (a == "--look" && i + 1 < argc)
+            look = argv[++i];
+        else if (a == "--name" && i + 1 < argc)
+            name = argv[++i];
+        else if (a == "--ask")
+            ask = true;
         else
             only.push_back(a);
     }
     bool modMode = mode == "--mod", ownerMode = mode == "--owner";
     Ui u(!(modMode || ownerMode));
+    if (!look.empty()) {
+        u.r.cfg.set("ui.theme", look.substr(0, look.find(':')));
+        u.r.cfg.set("ui.shape", look.substr(look.find(':') + 1));
+    }
+    if (!name.empty())
+        writeFile(pathJoin(u.r.home(), "account.json"),
+                  jobj({{"discord", jobj({{"id", "5"}, {"name", name}, {"handle", "bem"}})}}).dump());
+    if (ask || !name.empty()) {
+        u.app.reset();
+        u.r.opt.askSignIn = ask;
+        u.r.opt.signIn = SignInIds{"1", "1", "1", 0};
+        u.r.boot();
+        u.app.reset(new App(*u.r.c));
+        u.app->Init();
+    }
+    if (small) {
+        u.W = 900.f;
+        u.H = 600.f;
+    }
     Raster R((int)u.W, (int)u.H);
     ImGuiIO& io = ImGui::GetIO();
     unsigned char* pix;
@@ -183,7 +216,14 @@ int main(int argc, char** argv) {
     R.tex = pix;
     // a busy moderation server: chat, cases, a ban, notes, an auto-mod catch
     if (modMode) {
-        u.modServer();
+        seedModGuild(u.r.d);
+        // enough channels to need scrolling
+        for (int k = 1; k <= 40; k++)
+            u.r.d.addChannel("1", std::to_string(5000 + k), "room-" + std::to_string(k), 0, "103", 10 + k);
+        u.r.cfg.secretSet("bot_token", u.r.d.botToken);
+        u.r.call("app.connect");
+        u.settle();
+        u.r.c->engine().ensureGuild("1");
         u.r.d.addMember("1", "24", "spambot", {"70"});
         u.r.call("setAutomod",
                  jobj({{"gid", "1"}, {"settings", jobj({{"enabled", true}, {"badwords", "darn, heck"}})}}));
@@ -207,6 +247,22 @@ int main(int argc, char** argv) {
                               {"uid", "21"},
                               {"kind", "note"},
                               {"note", "Helpful in voice chat, watch the links."}}));
+        Engine& e = u.r.c->engine();
+        e.store.setGs(
+            "1", "module.staff",
+            jobj({{"enabled", true},
+                  {"items", jarr({jobj({{"role", "50"}, {"level", "helper"}, {"also", "timeout"}})})}}));
+        e.store.setGs("1", "module.antinuke",
+                      jobj({{"enabled", true}, {"channels", 20}, {"channel", "101"}}));
+        e.guard.saveNow("1");
+        for (const char* id : {"5001", "5002", "102"}) {
+            Json c = e.cache.channel("1", id);
+            c["guild_id"] = "1";
+            e.dispatch("CHANNEL_DELETE", c);
+            e.dispatch("GUILD_AUDIT_LOG_ENTRY_CREATE",
+                       jobj({{"guild_id", "1"}, {"user_id", "11"}, {"action_type", 12}, {"target_id", id}}));
+        }
+        e.guard.stripped("1", jobj({{"id", "11"}, {"username", "modguy"}}), jarr({"50"}));
     } else if (ownerMode) {
         u.r.call("app.activate", jobj({{"key", license::makeKey(orig::kSeed, 1, 2, 0, 500, 0)}}));
         u.r.call("owner.save", jobj({{"key", orig::kSeed}, {"token", u.r.g.token}, {"repo", u.r.g.repo}}));
@@ -236,6 +292,10 @@ int main(int argc, char** argv) {
                 shot(u, R, std::string("owner_tab") + std::to_string(tab));
             }
             continue;
+        }
+        if (!open.empty()) {
+            u.click(open);
+            k += "_open";
         }
         shot(u, R, k);
     }

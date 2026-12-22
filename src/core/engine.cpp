@@ -30,6 +30,7 @@ Engine::Engine(Net* n, Config* c, const std::string& h, const EngineOptions& o)
       automod(*this),
       raid(*this),
       modules(*this),
+      guard(*this),
       presence(o.presenceFactory) {
     startedAt = nowSec();
 }
@@ -322,6 +323,7 @@ Json Engine::stop() {
 
 void Engine::shutdown() {
     stopGateway();
+    guard.stop();
     stopThreads();
     {
         std::unique_lock<std::mutex> l(inflightMu_);
@@ -463,7 +465,7 @@ void Engine::tick() {
         std::atomic<bool>& f;
 
         ~G() { f = false; }
-    } guard{ticking_};
+    } unlock{ticking_};
 
     double on = onlineAt;
     presence.setVars(presenceVars(), on > 0 ? (double)(long long)on : 0);
@@ -476,6 +478,7 @@ void Engine::tick() {
         raid.tick();
         automod.tick();
         modules.tick();
+        guard.tick();
         for (const Json& c : store.dueCases()) {
             std::string gid = c["guild_id"].text();
             long long no = c["case_no"].asInt();
@@ -520,6 +523,8 @@ Json Engine::withOld(const std::string& t, const Json& d) const {
     else
         return d;
     Json x = d;
+    if (t == "GUILD_ROLE_DELETE")
+        x["_holders"] = cache.holders(gid, d["role_id"].text());
     x["_old"] = old;
     return x;
 }
@@ -570,8 +575,10 @@ void Engine::handle(const std::string& t, const Json& d, const std::string& gid)
             raid.onLeave(d);
         } else if (t == "INTERACTION_CREATE")
             interactions::handle(*this, d);
-        if (t != "INTERACTION_CREATE" && t != "MESSAGE_CREATE" && t != "MESSAGE_UPDATE")
+        if (t != "INTERACTION_CREATE" && t != "MESSAGE_CREATE" && t != "MESSAGE_UPDATE") {
+            guard.onEvent(t, d);
             modules.onEvent(t, d);
+        }
     } catch (const Cancelled&) {
         throw;
     } catch (const std::exception& e) {
@@ -647,6 +654,7 @@ Json Engine::serialize(const Json& m) const {
                  {"author_id", m["author"]["id"].text()},
                  {"author", m["author"]["username"].asStr()},
                  {"author_display", disp},
+                 {"avatar", m["author"]["avatar"].asStr()},
                  {"is_bot", m["author"]["bot"].asBool()},
                  {"ts", m["timestamp"].isStr() ? m["timestamp"].asStr() : isoUtc()},
                  {"content", m["content"].asStr()},
@@ -654,7 +662,8 @@ Json Engine::serialize(const Json& m) const {
 }
 
 void Engine::onMessage(const Json& m) {
-    if (m["guild_id"].isNull() || !m["author"].isObj())
+    // old messages that a rebuild is posting again are in the archive already
+    if (m["guild_id"].isNull() || !m["author"].isObj() || guard.isOurs(m))
         return;
     msgCount++;
     Json row = serialize(m);
@@ -674,7 +683,7 @@ void Engine::onMessage(const Json& m) {
 }
 
 void Engine::onUpdate(const Json& m) {
-    if (m["guild_id"].isNull() || !m["content"].isStr() || !m["author"].isObj())
+    if (m["guild_id"].isNull() || !m["content"].isStr() || !m["author"].isObj() || guard.isOurs(m))
         return;
     Json row = serialize(m), before = store.getMessage(row["id"].asStr());
     // Discord also sends this event when a link preview is added: that is not an edit
@@ -769,7 +778,7 @@ Json Engine::statusPayload() const {
 /// everybody.
 void Engine::learnMembers(const std::string& gid) {
     if (!(intents() & intents::GUILD_MEMBERS) ||
-        !(modules.on(gid, "rolekeep") || modules.on(gid, "eventlog")))
+        !(modules.on(gid, "rolekeep") || modules.on(gid, "eventlog") || modules.on(gid, "antinuke")))
         return;
     std::string name, owner;
     long long members = 0;
@@ -853,5 +862,4 @@ Json Engine::state() const {
          {"raids", raids}});
 }
 
-// namespace vg
 }  // namespace vg

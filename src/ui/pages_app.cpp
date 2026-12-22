@@ -112,6 +112,9 @@ struct Settings : PageBase {
         if (ui::CardBegin("set.window", "Window")) {
             CfgSwitch(a, "set.fullscreen", "Fullscreen", "window.fullscreen", false,
                       "Also toggled with F11.");
+            ui::Gap(8.f);
+            CfgSwitch(a, "set.opt.hide_private", "Hide private things while I stream", "options.hide_private",
+                      false, "License keys, the machine ID and folder names are not shown.");
         }
         ui::CardEnd();
         ui::Gap(14.f);
@@ -200,7 +203,7 @@ struct License : PageBase {
         ui::Gap(14.f);
         if (ui::CardBegin("lic.activate", active ? "Use a different key" : "Activate a key",
                           "Paste it exactly as you got it. It starts with VNGD-.")) {
-            bool go = ui::Input("lic.key", "Key", key, "VNGD-XXXXXX-XXXXXX-...", 0.f, false, true);
+            bool go = ui::Input("lic.key", "Key", key, "VNGD-XXXXXX-XXXXXX-...", 0.f, ui::Hidden(), true);
             ui::Gap(8.f);
             if (ui::Btn("lic.activate", "Activate", Icon::Key) || (go && !trim(key).empty())) {
                 std::string k = key;
@@ -637,7 +640,7 @@ struct Owner : PageBase {
                 "ow.log", (int)lines.size(), 22.f, 140.f,
                 [&](int i, ImDrawList* dl, ImVec2 mn, ImVec2 mx, bool) {
                     Txt(dl, F.small, ImVec2(mn.x + 8.f, mn.y + 3.f), Fade(col::textDim),
-                        Fit(F.small, lines[(size_t)i].asStr(), mx.x - mn.x - 16.f).c_str());
+                        Fit(F.small, ui::Private(lines[(size_t)i].asStr()), mx.x - mn.x - 16.f).c_str());
                 },
                 -1, true);
         }
@@ -679,7 +682,7 @@ struct Owner : PageBase {
                     "ow.madelist", (int)made.size(), 36.f, std::min(240.f, (float)made.size() * 36.f + 4.f),
                     [&](int i, ImDrawList* dl, ImVec2 mn, ImVec2 mx, bool) {
                         Txt(dl, F.body, ImVec2(mn.x + 12.f, mn.y + 8.f), Fade(col::text),
-                            Fit(F.body, made[(size_t)i], mx.x - mn.x - 24.f).c_str());
+                            Fit(F.body, ui::Private(made[(size_t)i]), mx.x - mn.x - 24.f).c_str());
                     });
                 if (lr.clicked >= 0 && (size_t)lr.clicked < made.size())
                     CopyText(made[(size_t)lr.clicked], "Key");
@@ -703,7 +706,7 @@ struct Owner : PageBase {
                 "ow.issuedlist", (int)lines.size(), 24.f, 170.f,
                 [&](int i, ImDrawList* dl, ImVec2 mn, ImVec2 mx, bool) {
                     Txt(dl, F.small, ImVec2(mn.x + 8.f, mn.y + 4.f), Fade(col::textDim),
-                        Fit(F.small, lines[(size_t)i].asStr(), mx.x - mn.x - 16.f).c_str());
+                        Fit(F.small, ui::Private(lines[(size_t)i].asStr()), mx.x - mn.x - 16.f).c_str());
                 },
                 -1, true);
         }
@@ -855,8 +858,8 @@ struct Owner : PageBase {
                 "Pick the new Vanguard.exe. Vanguard signs it and uploads it to GitHub; everyone is offered the update.")) {
             ui::Input("ow.exe", "The program to publish", exe, "Leave empty to publish this copy");
             ui::Gap(4.f);
-            ui::Note("This copy: " +
-                         (o["exe_path"].asStr().empty() ? std::string("(unknown)") : o["exe_path"].asStr()),
+            ui::Note("This copy: " + (o["exe_path"].asStr().empty() ? std::string("(unknown)")
+                                                                    : ui::Private(o["exe_path"].asStr())),
                      col::textMute);
             ui::Gap(6.f);
             if (ui::Btn("ow.exebrowse", "Browse...", Icon::Folder, BtnStyle::Ghost)) {
@@ -961,7 +964,6 @@ struct Owner : PageBase {
     }
 };
 
-// namespace
 }  // namespace
 
 std::unique_ptr<PageBase> MakeAppPage(Page p) {
@@ -981,5 +983,4 @@ std::unique_ptr<PageBase> MakeAppPage(Page p) {
     }
 }
 
-// namespace vg
 }  // namespace vg

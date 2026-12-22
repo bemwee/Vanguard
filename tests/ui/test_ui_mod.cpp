@@ -76,19 +76,19 @@ TEST(ui_dangerous_actions_ask_twice) {
     u.idle();
     u.click("mod.who#0");
     u.idle();
-    u.click("ac.kind");
     // open the list
+    u.click("ac.kind");
     u.idle();
-    u.click("ac.kind#4");
     // Ban
+    u.click("ac.kind#4");
     u.idle();
     CHECK(u.seen("Removes them for good"));
     u.type("ac.reason", "being rude");
     u.dialogOk();
     u.idle();
+    // first press only arms it
     CHECK(u.dialogOpen());
     CHECK(!u.banned("22"));
-    // first press only arms it
     CHECK(u.seen("Press the button again"));
     u.dialogOk();
     u.idle();
@@ -158,10 +158,10 @@ TEST(ui_mod_tools_look_up_and_moderate) {
     u.click("who.delnote." + n.at(0)["id"].text());
     u.idle();
     CHECK(!u.seen("watch this one"));
+    // somebody who does not exist
     u.type("mt.q", "99999999");
     u.click("mt.look");
     u.idle();
-    // somebody who does not exist
     CHECK(u.seen("No Discord user has that ID."));
 }
 
@@ -172,10 +172,10 @@ TEST(ui_mod_tools_clean_up_and_lock_channels) {
         u.say(i % 2 ? "21" : "22", "msg " + std::to_string(i));
     u.go(Page::ModTools);
     u.idle();
+    // nothing chosen yet
     u.click("mt.purge");
     u.idle();
     CHECK(!u.dialogOpen());
-    // nothing chosen yet
     CHECK(u.seen("Pick a channel first"));
     pickChannel(u, "general");
     u.type("mt.amount", "3");
@@ -321,9 +321,9 @@ TEST(ui_cases_list_search_revoke_edit_and_csv) {
     readFile(f, csv);
     CHECK(csv.find("first offence") != std::string::npos);
     CHECK(csv.find("much too loud") != std::string::npos);
+    // cancelling the chooser does nothing
     u.picks.erase("Save the cases");
     u.click("cs.csv");
-    // cancelling the chooser does nothing
     u.idle();
 }
 
@@ -363,8 +363,8 @@ TEST(ui_antiraid_save_and_ladder) {
     CHECK_EQ(c["autorole"]["role"].asStr(), "Member");
     CHECK_EQ(c["antiraid"]["joins"].asInt(), 7LL);
     CHECK_EQ(c["antiraid"]["action"].asStr(), "ban");
-    CHECK(c["escalation"]["enabled"].asBool());
     // the three it came with + the one just added
+    CHECK(c["escalation"]["enabled"].asBool());
     CHECK_EQ(c["escalation"]["steps"].size(), 4u);
     // the saved values come back after leaving and returning
     u.go(Page::Dashboard);
@@ -419,9 +419,9 @@ TEST(ui_automod_switch_save_try_and_catch) {
     u.go(Page::AutoMod);
     u.idle();
     CHECK(u.has("am.save"));
+    // the master switch saves by itself
     u.click("am.enabled");
     u.idle();
-    // the master switch saves by itself
     u.idle();
     CHECK(u.r.call("automod", jobj({{"gid", "1"}}))["settings"]["enabled"].asBool());
     u.click("am.links_on");
@@ -461,8 +461,8 @@ TEST(ui_automod_switch_save_try_and_catch) {
     u.idle();
     u.secs(4.5);
     u.idle();
-    CHECK(u.seen("alice: Bad word"));
     // listed under "Recent catches"
+    CHECK(u.seen("alice: Bad word"));
     CHECK(!u.seen("Nothing caught yet."));
 }
 
@@ -510,8 +510,8 @@ TEST(ui_slash_commands_list_search_register) {
     u.idle();
     CHECK(u.seen("/ban"));
     CHECK(!u.seen("/warn"));
-    u.click("sl.list#0");
     // clicking copies the command
+    u.click("sl.list#0");
     CHECK(std::string(ImGui::GetClipboardText()).rfind("/", 0) == 0);
     u.click("sl.register");
     u.idle();

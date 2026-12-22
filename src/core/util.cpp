@@ -668,5 +668,4 @@ std::string csvLine(const std::vector<std::string>& cells) {
     return o + "\r\n";
 }
 
-// namespace vg
 }  // namespace vg

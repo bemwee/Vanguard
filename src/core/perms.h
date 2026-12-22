@@ -26,6 +26,4 @@ inline bool hasPerm(uint64_t bits, uint64_t p) {
 inline bool hasPerm(const Json& bits, uint64_t p) {
     return hasPerm(permBits(bits), p);
 }
-
-// namespace vg
 }  // namespace vg

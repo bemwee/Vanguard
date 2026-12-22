@@ -48,5 +48,4 @@ private:
     Net* net_;
 };
 
-// namespace vg
 }  // namespace vg

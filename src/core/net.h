@@ -44,5 +44,4 @@ public:
     virtual std::unique_ptr<WebSocket> openSocket(const std::string& url, std::string& err) = 0;
 };
 
-// namespace vg
 }  // namespace vg

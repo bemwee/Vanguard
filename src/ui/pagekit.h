@@ -91,10 +91,10 @@ inline void StartJob(App& a, const std::string& action, const Json& params = Jso
 inline void DrawTick(ImDrawList* dl, ImVec2 c, bool on, float alpha = 1.f) {
     ImVec2 a(c.x - 10.f, c.y - 10.f), b(c.x + 10.f, c.y + 10.f);
     if (on) {
-        dl->AddRectFilled(a, b, Fade(col::accent, alpha), 6.f);
-        DrawIcon(dl, Icon::Check, c, 14.f, Fade(IM_COL32(255, 255, 255, 255), alpha), 2.f);
+        dl->AddRectFilled(a, b, Fade(col::accent, alpha), Corner(6.f));
+        DrawIcon(dl, Icon::Check, c, 14.f, Fade(TextOn(col::accent), alpha), 2.f);
     } else
-        dl->AddRect(a, b, Fade(col::borderHi, alpha), 6.f, 0, 1.5f);
+        dl->AddRect(a, b, Fade(col::borderHi, alpha), Corner(6.f), 0, 1.5f);
 }
 
 inline std::string Clock(double ts) {
@@ -129,9 +129,9 @@ inline std::string Initial(const std::string& s) {
 
 // A settings object edited in place ("draft"), saved with one button
 struct Draft {
+    // `owner` = what it was loaded for (the server id)
     Json v;
     bool loaded = false;
-    // `owner` = what it was loaded for (the server id)
     std::string owner;
     std::map<std::string, std::string> sbuf;
     std::map<std::string, double> nbuf;
@@ -277,8 +277,10 @@ inline bool DPick(Draft& d, const std::string& id, const std::string& path, cons
 /// "None" + the server's text channels / roles (from the bot's guildInfo)
 inline Choices ChannelChoices(const Json& info, const char* none = "None") {
     Choices c{{"", none}};
-    for (const Json& x : info["text"].arr())
-        c.push_back({x["id"].asStr(), "#" + x["name"].asStr()});
+    for (const Json& x : info["text"].arr()) {
+        std::string cat = x["category"].asStr();
+        c.push_back({x["id"].asStr(), "#" + x["name"].asStr() + (cat.empty() ? "" : "  (" + cat + ")")});
+    }
     return c;
 }
 
@@ -357,8 +359,5 @@ inline void Inline(const char* t) {
 void OpenActionDialog(App& a, const std::string& gid, const std::string& uid, const std::string& name,
                       const std::string& kind = "warn", std::function<void()> after = nullptr);
 
-// namespace pg
 }  // namespace pg
-
-// namespace vg
 }  // namespace vg

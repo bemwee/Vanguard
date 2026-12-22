@@ -8,6 +8,4 @@ std::string HttpResponse::header(const std::string& n) const {
             return h.second;
     return std::string();
 }
-
-// namespace vg
 }  // namespace vg

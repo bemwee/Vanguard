@@ -10,5 +10,4 @@ namespace vg {
 /// follows the PC's proxy settings
 std::unique_ptr<Net> makeWinNet();
 
-// namespace vg
 }  // namespace vg

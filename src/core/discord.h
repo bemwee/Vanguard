@@ -26,6 +26,8 @@ struct ApiOpts {
     const Json* json = nullptr;
     // form body (when json is null and form is not empty)
     std::vector<std::pair<std::string, std::string>> form;
+    // anything else (file uploads), with its content type
+    std::string raw, rawType;
     // query string
     std::vector<std::pair<std::string, std::string>> params;
     // user access token instead of the bot token
@@ -98,5 +100,4 @@ private:
 /// Reason text for the audit log (url-encoded header value)
 Headers reasonHeader(const std::string& reason);
 
-// namespace vg
 }  // namespace vg

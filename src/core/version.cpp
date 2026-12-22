@@ -77,5 +77,4 @@ std::string findVersionMarker(const std::string& bytes) {
     return found;
 }
 
-// namespace vg
 }  // namespace vg

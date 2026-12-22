@@ -3,6 +3,7 @@
 #include "anim.h"
 #include "icons.h"
 #include "theme.h"
+#include <set>
 #include <string>
 #include <vector>
 
@@ -57,6 +58,8 @@ inline float Stagger(float t, int i, float step = 0.06f, float dur = 0.5f) {
 /// (two widgets would answer to one name); `dups` collects them so the UI tests can fail on it.
 struct PointMap : std::unordered_map<std::string, ImVec2> {
     std::vector<std::string> dups;
+    // controls that stick out of their card on the right
+    std::set<std::string> cut;
 
     ImVec2& operator[](const std::string& k) {
         std::unordered_map<std::string, ImVec2>::iterator it = find(k);
@@ -83,5 +86,4 @@ void NoteSeen(const std::string& s);
 void Toast(const std::string& msg, bool good = true);
 void DrawToasts(ImVec2 display);
 
-// namespace vg
 }  // namespace vg
