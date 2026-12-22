@@ -882,6 +882,19 @@ Json a_dbBackup(Engine& e, const Json&) {
 }
 
 // Profile + presence
+const char* CDN = "https://cdn.discordapp.com/";
+
+/// a picture from Discord as base64; empty when there is none or it can't be loaded
+std::string picture(Engine& e, const std::string& path) {
+    HttpRequest q;
+    q.method = "GET";
+    q.url = CDN + path;
+    q.timeoutMs = 10000;
+    q.headers = {{"User-Agent", "Vanguard"}};
+    HttpResponse r = e.rest.api.net()->http(q);
+    return r.status == 200 && r.body.size() < 8000000 ? base64Encode(r.body) : std::string();
+}
+
 Json a_profile(Engine& e, const Json&) {
     e.ensureToken();
     Json me = e.rest.me();
@@ -895,14 +908,21 @@ Json a_profile(Engine& e, const Json&) {
         guilds = (long long)e.restGuilds().size();
     } catch (const ApiError&) {
     }
-    return jobj({{"id", me["id"].text()},
+    std::string id = me["id"].text(), avatar = me["avatar"].asStr(), banner = me["banner"].asStr();
+    std::string face =
+        avatar.empty()
+            ? "embed/avatars/" + std::to_string((std::strtoull(id.c_str(), nullptr, 10) >> 22) % 6) + ".png"
+            : "avatars/" + id + "/" + avatar + ".png?size=256";
+    return jobj({{"id", id},
                  {"name", me["username"].asStr()},
                  {"global_name", me["global_name"].asStr()},
-                 {"avatar", me["avatar"].isStr() ? "https://cdn.discordapp.com/avatars/" + me["id"].text() +
-                                                       "/" + me["avatar"].asStr() + ".png?size=256"
-                                                 : std::string()},
-                 {"banner", me["banner"].asStr()},
+                 {"avatar", avatar},
+                 {"avatar_image", picture(e, face)},
+                 {"banner", banner},
+                 {"banner_image",
+                  banner.empty() ? "" : picture(e, "banners/" + id + "/" + banner + ".png?size=1024")},
                  {"description", app.isObj() ? app["description"].asStr() : ""},
+                 {"tags", app.isObj() && app["tags"].isArr() ? app["tags"] : Json::array()},
                  {"guilds", guilds},
                  {"app_id", app.isObj() ? app["id"].text() : ""},
                  {"status", e.gatewayState()}});
@@ -925,31 +945,105 @@ bool validAvatar(const std::string& s) {
     return false;
 }
 
+/// "avatar" and "banner": a picture to use, null to take it off, left out = no change
+Json pictures(const Json& p, std::vector<std::string>& out) {
+    Json patch = Json::object();
+    for (const char* k : {"avatar", "banner"}) {
+        if (!p.has(k) || (p[k].isStr() && p[k].asStr().empty()))
+            continue;
+        if (!p[k].isNull() && (!validAvatar(p[k].asStr()) || p[k].asStr().size() > 11000000))
+            throw UserError("Pick a PNG, JPG or GIF picture under 8 MB.");
+        patch[k] = p[k];
+        out.push_back(std::string(k) == "avatar" ? "picture" : "banner");
+    }
+    return patch;
+}
+
+Json tagList(const Json& p) {
+    Json tags = Json::array();
+    for (const Json& x : p.arr()) {
+        std::string t = trim(x.asStr());
+        if (t.empty())
+            continue;
+        if (cpLen(t) > 20)
+            throw UserError("The tag \"" + t + "\" is too long: 20 characters at most.");
+        tags.push(t);
+    }
+    if (tags.size() > 5)
+        throw UserError("Discord allows 5 tags at most.");
+    return tags;
+}
+
 Json a_profileSet(Engine& e, const Json& p) {
     e.ensureToken();
+    // look at everything before anything is sent
+    std::string name = trim(p["username"].asStr());
+    if (!name.empty() && (cpLen(name) < 2 || cpLen(name) > 32))
+        throw UserError("A bot name needs 2 to 32 characters.");
     std::vector<std::string> out;
-    if (p["username"].isStr() && !trim(p["username"].asStr()).empty()) {
-        std::string u = trim(p["username"].asStr());
-        size_t n = cpLen(u);
-        if (n < 2 || n > 32)
-            throw UserError("A bot name needs 2 to 32 characters.");
-        e.rest.editProfile(jobj({{"username", u}}));
-        out.push_back("name");
-    }
+    Json look = pictures(p, out), app = Json::object();
     if (p["description"].isStr()) {
-        e.rest.editApplication(jobj({{"description", cut(p["description"].asStr(), 400)}}));
+        app["description"] = cut(p["description"].asStr(), 400);
         out.push_back("about me");
     }
-    if (p["avatar"].isStr() && !p["avatar"].asStr().empty()) {
-        if (!validAvatar(p["avatar"].asStr()) || p["avatar"].asStr().size() > 11000000)
-            throw UserError("Pick a PNG, JPG or GIF picture under 8 MB.");
-        e.rest.editProfile(jobj({{"avatar", p["avatar"].asStr()}}));
-        out.push_back("picture");
+    if (p["tags"].isArr()) {
+        app["tags"] = tagList(p["tags"]);
+        out.push_back("tags");
+    }
+    if (look.size())
+        e.rest.editProfile(look);
+    if (app.size())
+        e.rest.editApplication(app);
+    // last: Discord refuses a new name when it was changed too often, and the rest should be saved anyway
+    if (!name.empty()) {
+        try {
+            e.rest.editProfile(jobj({{"username", name}}));
+        } catch (const ApiError& x) {
+            if (out.empty())
+                throw;
+            throw UserError("Saved: " + join(out, ", ") + ". The name didn't change: " + x.what());
+        }
+        out.push_back("name");
     }
     e.cache.setMe(Json());
     e.ensureToken();
     e.logAction(BY, "", "PROFILE updated: " + (out.empty() ? std::string("nothing") : join(out, ", ")));
     return ok(out.empty() ? std::string("Nothing to change.") : "Saved: " + join(out, ", ") + ".");
+}
+
+/// how the bot looks in one server
+Json a_profileServer(Engine& e, const Json& p) {
+    std::string gid = gOf(e, p);
+    e.ensureToken();
+    std::string id = e.cache.me()["id"].text(), base = "guilds/" + gid + "/users/" + id;
+    Json m = e.rest.call("GET", "/guilds/" + gid + "/members/" + id);
+    std::string avatar = m["avatar"].asStr(), banner = m["banner"].asStr();
+    return jobj(
+        {{"gid", gid},
+         {"nick", m["nick"].asStr()},
+         {"avatar", avatar},
+         {"avatar_image", avatar.empty() ? "" : picture(e, base + "/avatars/" + avatar + ".png?size=256")},
+         {"banner", banner},
+         {"banner_image", banner.empty() ? "" : picture(e, base + "/banners/" + banner + ".png?size=1024")}});
+}
+
+Json a_profileServerSet(Engine& e, const Json& p) {
+    std::string gid = gOf(e, p);
+    e.ensureToken();
+    std::vector<std::string> out;
+    Json patch = pictures(p, out);
+    if (p["nick"].isStr()) {
+        std::string nick = trim(p["nick"].asStr());
+        if (cpLen(nick) > 32)
+            throw UserError("A nickname can have 32 characters at most.");
+        patch["nick"] = nick.empty() ? Json() : Json(nick);
+        out.push_back("nickname");
+    }
+    if (out.empty())
+        return ok("Nothing to change.");
+    e.rest.call("PATCH", "/guilds/" + gid + "/members/@me", &patch);
+    e.logAction(BY, gid, "PROFILE in this server updated: " + join(out, ", "));
+    return ok("Saved for this server: " + join(out, ", ") + ".");
 }
 
 Json a_botStatus(Engine& e, const Json&) {
@@ -1435,6 +1529,8 @@ const std::map<std::string, Fn>& table() {
                                                 {"dbBackup", a_dbBackup},
                                                 {"profile", a_profile},
                                                 {"profileSet", a_profileSet},
+                                                {"profileServer", a_profileServer},
+                                                {"profileServerSet", a_profileServerSet},
                                                 {"botStatus", a_botStatus},
                                                 {"setBotStatus", a_setBotStatus},
                                                 {"rich", a_rich},

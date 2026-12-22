@@ -1,4 +1,4 @@
-// pages_bot.cpp - Bots, Profile, Presence, Modules, Customize
+// pages_bot.cpp - Bots, Presence, Modules, Customize
 #include <algorithm>
 #include <cmath>
 #include "pagekit.h"
@@ -166,135 +166,6 @@ struct Bots : PageBase {
     }
 };
 
-// Profile
-struct Profile : PageBase {
-    Fetch prof;
-    std::string name, about, avatarName, avatarData;
-    bool loaded = false;
-
-    void Show(App&) override {
-        prof.Reset();
-        loaded = false;
-        avatarData.clear();
-        avatarName.clear();
-    }
-
-    void Draw(App& a) override {
-        ui::Title("Profile", "Change how your bot looks in Discord: its name, picture and \"About me\".");
-        a.BotButton();
-        ui::Gap(10.f);
-        prof.Ensure(a, "profile", Json::object(),
-                    std::to_string(a.St()["connected"].asBool()) + "|" + a.St()["bot_name"].asStr() + "|" +
-                        std::to_string(rev));
-        if (!prof.loaded() || !prof.error().empty()) {
-            ui::Callout(prof.error().empty() ? "Loading..."
-                                             : "Connect your bot first (Connect page) to edit its profile.",
-                        0);
-            if (!prof.loading() && ui::Btn("pf.connect", "Go to Connect", Icon::Arrow, BtnStyle::Ghost))
-                a.GoTo(Page::Connect);
-            return;
-        }
-        const Json& d = prof.data();
-        if (!loaded) {
-            name = d["name"].asStr();
-            about = d["description"].asStr();
-            loaded = true;
-        }
-        ui::Callout(
-            "Signed in as " + d["name"].asStr() + " - in " + pg::Plural(d["guilds"].asInt(), "server") + ".",
-            3);
-        ui::Gap(14.f);
-        std::vector<float> w = ui::Columns(2, 16.f);
-        ui::ColumnBegin(w[0]);
-        if (ui::CardBegin("pf.pic", "Picture", "PNG, JPG or GIF, under 8 MB. Discord shows it round.")) {
-            ImDrawList* dl = ImGui::GetWindowDrawList();
-            ImVec2 p = ImGui::GetCursorScreenPos();
-            Avatar(dl, ImVec2(p.x + 46.f, p.y + 46.f), 42.f, col::accentDim, Initial(name).c_str());
-            Txt(dl, F.body, ImVec2(p.x + 110.f, p.y + 22.f),
-                Fade(avatarName.empty() ? col::textMute : col::good),
-                avatarName.empty() ? "Keeping the current picture" : ("New picture: " + avatarName).c_str());
-            ImGui::Dummy(ImVec2(ui::Avail(), 96.f));
-            if (ui::Btn("pf.choose", "Choose a picture...", Icon::Plus))
-                ChoosePicture(a);
-            if (!avatarName.empty()) {
-                ImGui::SameLine(0.f, 8.f);
-                if (ui::Btn("pf.forget", "Forget my choice", Icon::Close, BtnStyle::Ghost)) {
-                    avatarName.clear();
-                    avatarData.clear();
-                }
-            }
-        }
-        ui::CardEnd();
-        ui::ColumnEnd();
-        ImGui::SameLine(0.f, 16.f);
-        ui::ColumnBegin(w[1]);
-        if (ui::CardBegin("pf.details", "Details")) {
-            ui::Input("pf.name", "Bot name", name, "", 0.f);
-            ui::Note("Discord limits how often a name can change (twice an hour).", col::textMute);
-            ui::Gap(8.f);
-            ui::InputMulti("pf.about", "About me", about, 90.f);
-            ui::Note("Shown on the bot's profile card.", col::textMute);
-            ui::Gap(10.f);
-            if (ui::Btn("pf.save", "Save changes", Icon::Check))
-                Save(a, d);
-        }
-        ui::CardEnd();
-        ui::ColumnEnd();
-    }
-
-    long long rev = 0;
-
-    void ChoosePicture(App& a) {
-        std::string p = a.PickFile("Choose a picture", "*.png;*.jpg;*.jpeg;*.gif");
-        if (p.empty())
-            return;
-        std::string bin;
-        if (!readFile(p, bin) || bin.empty()) {
-            Toast("I couldn't read that file.", false);
-            return;
-        }
-        if (bin.size() > 8u * 1024u * 1024u) {
-            Toast("That picture is over 8 MB.", false);
-            return;
-        }
-        std::string mime;
-        if (bin.size() > 8 && (unsigned char)bin[0] == 0x89 && bin.compare(1, 3, "PNG") == 0)
-            mime = "image/png";
-        else if (bin.size() > 3 && (unsigned char)bin[0] == 0xFF && (unsigned char)bin[1] == 0xD8)
-            mime = "image/jpeg";
-        else if (bin.compare(0, 3, "GIF") == 0)
-            mime = "image/gif";
-        else {
-            Toast("Pick a PNG, JPG or GIF picture.", false);
-            return;
-        }
-        avatarData = "data:" + mime + ";base64," + base64Encode(bin);
-        avatarName = baseName(p);
-    }
-
-    void Save(App& a, const Json& d) {
-        Json p = Json::object();
-        std::string n = trim(name);
-        if (!n.empty() && n != d["name"].asStr())
-            p["username"] = n;
-        if (about != d["description"].asStr())
-            p["description"] = about;
-        if (!avatarData.empty())
-            p["avatar"] = avatarData;
-        if (p.size() == 0) {
-            Toast("Nothing to change.", true);
-            return;
-        }
-        a.Do("profileSet", p, [this](const Json&) {
-            avatarData.clear();
-            avatarName.clear();
-            loaded = false;
-            rev++;
-            prof.b->key = "~";
-        });
-    }
-};
-
 // Presence
 struct Presence : PageBase {
     Fetch st, rp, prev;
@@ -315,14 +186,6 @@ struct Presence : PageBase {
     static const Choices& Statuses() {
         static const Choices c = {
             {"online", "Online"}, {"idle", "Idle"}, {"dnd", "Do not disturb"}, {"invisible", "Invisible"}};
-        return c;
-    }
-
-    static const Choices& Types() {
-        static const Choices c = {{"none", "Nothing"},           {"playing", "Playing"},
-                                  {"listening", "Listening to"}, {"watching", "Watching"},
-                                  {"competing", "Competing in"}, {"streaming", "Streaming"},
-                                  {"custom", "Custom text"}};
         return c;
     }
 
@@ -359,7 +222,7 @@ struct Presence : PageBase {
                           "What people see next to your bot in the member list.")) {
             DPick(sd, "pr", "status", "Dot", Statuses(), 260.f);
             ui::Gap(8.f);
-            DPick(sd, "pr", "type", "Doing", Types(), 260.f);
+            DPick(sd, "pr", "type", "Doing", BotDoing(), 260.f);
             ui::Gap(8.f);
             DText(sd, "pr", "text", "Text", "what the bot is doing");
             if (sd.S("type") == "streaming") {
@@ -689,7 +552,7 @@ std::unique_ptr<PageBase> MakeBotPage(Page p) {
         case Page::Bots:
             return std::make_unique<Bots>();
         case Page::Profile:
-            return std::make_unique<Profile>();
+            return MakeProfilePage();
         case Page::Presence:
             return std::make_unique<Presence>();
         case Page::Modules:

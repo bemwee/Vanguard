@@ -14,6 +14,7 @@ std::unique_ptr<PageBase> MakeModulePage(Page p);
 std::unique_ptr<PageBase> MakeSrvPage(Page p);
 // Bots, Profile, Presence, Modules, Customize
 std::unique_ptr<PageBase> MakeBotPage(Page p);
+std::unique_ptr<PageBase> MakeProfilePage();
 // Settings, License, News, Updates, Owner
 std::unique_ptr<PageBase> MakeAppPage(Page p);
 std::unique_ptr<PageBase> MakeInfoPage(Page p);

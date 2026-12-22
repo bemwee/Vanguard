@@ -4,13 +4,13 @@
 #pragma once
 #include <string>
 
-#define VG_VERSION "12.2.0"
+#define VG_VERSION "12.2.1"
 
 namespace vg {
 
-// "12.2.0"
+// "12.2.1"
 extern const char* const kVersion;
-/// "VG-VER-MARK<12.2.0>" is stored in the exe; the app touches it at start so the linker keeps it.
+/// "VG-VER-MARK<12.2.1>" is stored in the exe; the app touches it at start so the linker keeps it.
 const char* versionMarker();
 /// the version stored in a program file ("" if there is none, or more than one different one)
 std::string findVersionMarker(const std::string& bytes);

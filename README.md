@@ -98,7 +98,7 @@ Join-rate detection, new-account checks, raid mode with auto-end, lockdown of ev
 Copy channels, categories, roles and permissions into a new server; bring members back with the verify link; keep saved copies. A dry-run mode shows what would happen first.
 
 ### 🧰 Everything else
-Chat and embeds from the panel, Rich Presence for the bot, a bot profile editor, several bots in one list, an activity log, message archive, a database page with backups, themes and colours, News from the owner, and updates.
+Chat and embeds from the panel, Rich Presence for the bot, a bot profile editor with live preview (picture, banner, tags, status, and a different look per server), several bots in one list, an activity log, message archive, a database page with backups, themes and colours, News from the owner, and updates.
 
 ---
 

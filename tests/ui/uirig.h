@@ -66,7 +66,7 @@ struct Customer {
         home = r.td.file(name + "_data");
         makeDirs(dir);
         exe = pathJoin(dir, "Vanguard.exe");
-        writeFile(exe, orig::fakeExe("12.2.0"));
+        writeFile(exe, orig::fakeExe("12.2.1"));
         plat.exeDir = dir;
         plat.exePath = exe;
         plat.restart = [this](const std::string& p) {

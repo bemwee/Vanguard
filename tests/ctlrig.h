@@ -113,7 +113,7 @@ struct Rig {
         plat.exeDir = td.file("app");
         makeDirs(plat.exeDir);
         plat.exePath = pathJoin(plat.exeDir, "Vanguard.exe");
-        writeFile(plat.exePath, orig::fakeExe("12.2.0"));
+        writeFile(plat.exePath, orig::fakeExe("12.2.1"));
         plat.openUrl = [this](const std::string& u) {
             openedUrls.push_back(u);
             return true;

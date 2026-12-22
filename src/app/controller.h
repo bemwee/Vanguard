@@ -46,8 +46,8 @@ struct Platform {
     std::function<std::string(const std::string& title, const std::string& name)> saveFile;
     // starts the program again (the caller then closes the window)
     std::function<bool(const std::string& exePath)> restart;
-    /// a PNG / JPEG / WebP file's contents -> size x size pixels, 4 bytes each (red, green, blue, alpha)
-    std::function<bool(const std::string& file, int size, std::string& pixels)> decodeImage;
+    /// a PNG / JPEG / GIF / WebP file's contents -> w x h pixels, 4 bytes each (red, green, blue, alpha)
+    std::function<bool(const std::string& file, int w, int h, std::string& pixels)> decodeImage;
 };
 
 struct ControllerOptions {

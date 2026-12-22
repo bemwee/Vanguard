@@ -127,7 +127,7 @@ If you are a **member of a Discord server** that uses Vanguard, ask the people w
 
 ## 12. Signing in with Discord or Google
 
-When Vanguard starts, it asks if you want to connect your Discord or Google account. **You can say no**, and everything in Vanguard works the same. It is there so your name and picture show at the top of the window. Google sign-in is not switched on yet in 12.2.0; what is written about it here applies once it is.
+When Vanguard starts, it asks if you want to connect your Discord or Google account. **You can say no**, and everything in Vanguard works the same. It is there so your name and picture show at the top of the window. Google sign-in is not switched on yet; what is written about it here applies once it is.
 
 | | Discord | Google |
 | --- | --- | --- |

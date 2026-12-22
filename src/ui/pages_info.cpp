@@ -37,6 +37,7 @@ const Point kNew[] = {
     {"More looks",
      "18 colour themes, three shapes (classic, round, square), and the top bar follows the theme."},
     {"New logo", "A V instead of the old shield. The window's icon takes the colour of your theme."},
+    {"Bot profile", "A live preview, banner, tags, the status dot, and a different look per server."},
     {"This page", "Everything about Vanguard in one place."},
     {"From 12.1", "Streamer Mode, and lists that scroll all the way to your last channel."},
 };

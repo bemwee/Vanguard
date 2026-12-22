@@ -20,7 +20,7 @@
 #include "../core/config.h"
 #include "../core/util.h"
 #include "../core/version.h"
-#include "../ui/account.h"
+#include "../ui/picture.h"
 #include "../ui/app.h"
 #include "../ui/logo.h"
 #include "../ui/theme.h"
@@ -153,10 +153,11 @@ bool CreateDevice(HWND hwnd) {
     return CreateTarget();
 }
 
-ImTextureID MakePicture(const unsigned char* pixels, int size) {
+ImTextureID MakePicture(const unsigned char* pixels, int w, int h) {
     D3D11_TEXTURE2D_DESC td;
     ZeroMemory(&td, sizeof td);
-    td.Width = td.Height = (UINT)size;
+    td.Width = (UINT)w;
+    td.Height = (UINT)h;
     td.MipLevels = td.ArraySize = 1;
     td.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     td.SampleDesc.Count = 1;
@@ -165,7 +166,7 @@ ImTextureID MakePicture(const unsigned char* pixels, int size) {
     D3D11_SUBRESOURCE_DATA data;
     ZeroMemory(&data, sizeof data);
     data.pSysMem = pixels;
-    data.SysMemPitch = (UINT)size * 4;
+    data.SysMemPitch = (UINT)w * 4;
     ID3D11Texture2D* tex = nullptr;
     ID3D11ShaderResourceView* view = nullptr;
     if (!g.gfx.dev || FAILED(g.gfx.dev->CreateTexture2D(&td, &data, &tex)))

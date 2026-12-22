@@ -8,6 +8,7 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include "win_platform.h"
+#include <algorithm>
 #include <cctype>
 #include <string>
 #include <vector>
@@ -198,28 +199,38 @@ struct Com {
     T* operator->() { return p; }
 };
 
-// Windows' own picture reader: PNG, JPEG, GIF and WebP
-bool decodeImage(const std::string& file, int size, std::string& pixels) {
+// Windows' own picture reader: PNG, JPEG, GIF and WebP. Cuts the middle out when the shape is different.
+bool decodeImage(const std::string& file, int w, int h, std::string& pixels) {
     Com<IWICImagingFactory> wic;
     Com<IWICStream> stream;
     Com<IWICBitmapDecoder> decoder;
     Com<IWICBitmapFrameDecode> frame;
+    Com<IWICBitmapClipper> middle;
     Com<IWICBitmapScaler> scaler;
     Com<IWICFormatConverter> rgba;
-    const UINT n = (UINT)size;
-    pixels.resize((size_t)size * size * 4);
-    return SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-                                      IID_PPV_ARGS(&wic))) &&
-           SUCCEEDED(wic->CreateStream(&stream)) &&
-           SUCCEEDED(stream->InitializeFromMemory((BYTE*)file.data(), (DWORD)file.size())) &&
-           SUCCEEDED(
-               wic->CreateDecoderFromStream(stream.p, nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) &&
-           SUCCEEDED(decoder->GetFrame(0, &frame)) && SUCCEEDED(wic->CreateBitmapScaler(&scaler)) &&
-           SUCCEEDED(scaler->Initialize(frame.p, n, n, WICBitmapInterpolationModeFant)) &&
+    UINT fw = 0, fh = 0;
+    if (FAILED(
+            CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&wic))) ||
+        FAILED(wic->CreateStream(&stream)) ||
+        FAILED(stream->InitializeFromMemory((BYTE*)file.data(), (DWORD)file.size())) ||
+        FAILED(wic->CreateDecoderFromStream(stream.p, nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) ||
+        FAILED(decoder->GetFrame(0, &frame)) || FAILED(frame->GetSize(&fw, &fh)) || !fw || !fh)
+        return false;
+    WICRect cut = {0, 0, (INT)fw, (INT)fh};
+    if ((double)fw * h > (double)fh * w)
+        cut.Width = std::max(1, (INT)((double)fh * w / h));
+    else
+        cut.Height = std::max(1, (INT)((double)fw * h / w));
+    cut.X = ((INT)fw - cut.Width) / 2;
+    cut.Y = ((INT)fh - cut.Height) / 2;
+    pixels.resize((size_t)w * h * 4);
+    return SUCCEEDED(wic->CreateBitmapClipper(&middle)) && SUCCEEDED(middle->Initialize(frame.p, &cut)) &&
+           SUCCEEDED(wic->CreateBitmapScaler(&scaler)) &&
+           SUCCEEDED(scaler->Initialize(middle.p, (UINT)w, (UINT)h, WICBitmapInterpolationModeFant)) &&
            SUCCEEDED(wic->CreateFormatConverter(&rgba)) &&
            SUCCEEDED(rgba->Initialize(scaler.p, GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone,
                                       nullptr, 0, WICBitmapPaletteTypeCustom)) &&
-           SUCCEEDED(rgba->CopyPixels(nullptr, n * 4, (UINT)pixels.size(), (BYTE*)&pixels[0]));
+           SUCCEEDED(rgba->CopyPixels(nullptr, (UINT)w * 4, (UINT)pixels.size(), (BYTE*)&pixels[0]));
 }
 
 }  // namespace

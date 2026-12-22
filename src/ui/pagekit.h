@@ -292,6 +292,15 @@ inline Choices RoleChoices(const Json& info, const char* none = "None") {
     return c;
 }
 
+/// what the bot can be "doing" in its status
+inline const Choices& BotDoing() {
+    static const Choices c = {{"none", "Nothing"},           {"playing", "Playing"},
+                              {"listening", "Listening to"}, {"watching", "Watching"},
+                              {"competing", "Competing in"}, {"streaming", "Streaming"},
+                              {"custom", "Custom text"}};
+    return c;
+}
+
 inline int IndexOf(const Choices& c, const std::string& v) {
     for (size_t i = 0; i < c.size(); i++)
         if (c[i].first == v)

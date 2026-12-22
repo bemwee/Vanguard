@@ -213,7 +213,7 @@ TEST(ui_updates_check_install_restart) {
     }
     u.go(Page::Updates);
     u.idle();
-    CHECK(u.seen("12.2.0"));
+    CHECK(u.seen("12.2.1"));
     u.click("up.check");
     u.idle();
     u.idle();
@@ -545,7 +545,7 @@ TEST(ui_owner_publish_tab_dry_run_publish_and_customer_update) {
     std::string built = u.r.td.file("build/Vanguard.exe");
     makeDirs(u.r.td.file("build"));
     writeFile(built, orig::fakeExe("12.4.0", 150000, 'q'));
-    // empty path = this very copy (12.2.0): fine to look at
+    // empty path = this very copy (12.2.1): fine to look at
     u.click("ow.dry");
     u.idle();
     u.idle();

@@ -566,6 +566,70 @@ TEST(botapi_profile_and_bot_status) {
     CHECK_EQ(junk["cfg"]["type"].asStr(), "none");
 }
 
+TEST(botapi_profile_pictures_banner_and_tags) {
+    Rig r;
+    // no picture of its own: Discord's standard one
+    r.d.files["https://cdn.discordapp.com/embed/avatars/0.png"] = "standard";
+    Json p = call(r, "profile");
+    CHECK_EQ(p["avatar"].asStr(), "");
+    CHECK_EQ(p["avatar_image"].asStr(), base64Encode("standard"));
+    CHECK_EQ(p["banner_image"].asStr(), "");
+    CHECK_EQ(p["tags"].size(), (size_t)0);
+    r.d.botProfile["avatar"] = "aaa";
+    r.d.botProfile["banner"] = "bbb";
+    r.d.files["https://cdn.discordapp.com/avatars/900/aaa.png?size=256"] = "face";
+    r.d.files["https://cdn.discordapp.com/banners/900/bbb.png?size=1024"] = "wide";
+    p = call(r, "profile");
+    CHECK_EQ(p["avatar_image"].asStr(), base64Encode("face"));
+    CHECK_EQ(p["banner_image"].asStr(), base64Encode("wide"));
+
+    const char* png = "data:image/png;base64,iVBORw0KGgo=";
+    CHECK(contains(call(r, "profileSet", jobj({{"banner", png}}))["text"].asStr(), "banner"));
+    CHECK_EQ(r.d.botProfile["banner"].asStr(), png);
+    CHECK_EQ(r.d.botProfile["avatar"].asStr(), "aaa");
+    // null takes it off
+    CHECK(contains(call(r, "profileSet", jobj({{"banner", Json()}}))["text"].asStr(), "banner"));
+    CHECK(r.d.botProfile["banner"].isNull());
+    CHECK(contains(fail(r, "profileSet", jobj({{"banner", "http://evil/x.png"}})), "PNG, JPG or GIF"));
+
+    call(r, "profileSet", jobj({{"tags", jarr({" fun ", "", "security"})}}));
+    CHECK_EQ(r.d.appProfile["tags"].size(), (size_t)2);
+    CHECK_EQ(r.d.appProfile["tags"].at(0).asStr(), "fun");
+    CHECK(contains(fail(r, "profileSet", jobj({{"tags", jarr({"a", "b", "c", "d", "e", "f"})}})), "5 tags"));
+    // one mistake: nothing at all is sent
+    CHECK(
+        contains(fail(r, "profileSet", jobj({{"tags", jarr({"this one is far too long"})}, {"avatar", png}})),
+                 "20 characters"));
+    CHECK_EQ(r.d.botProfile["avatar"].asStr(), "aaa");
+}
+
+TEST(botapi_profile_in_one_server) {
+    Rig r;
+    r.d.addMember("1", "900", "RestoreBot", {});
+    Json p = call(r, "profileServer", jobj({{"gid", "1"}}));
+    CHECK_EQ(p["nick"].asStr(), "");
+    CHECK_EQ(p["avatar_image"].asStr(), "");
+    const char* png = "data:image/png;base64,iVBORw0KGgo=";
+    CHECK(contains(
+        call(r, "profileServerSet", jobj({{"gid", "1"}, {"nick", " Guard "}, {"avatar", png}}))["text"]
+            .asStr(),
+        "picture, nickname"));
+    Json& me = r.d.guilds["1"].members["900"];
+    CHECK_EQ(me["nick"].asStr(), "Guard");
+    CHECK_EQ(me["avatar"].asStr(), png);
+    me["avatar"] = "ccc";
+    r.d.files["https://cdn.discordapp.com/guilds/1/users/900/avatars/ccc.png?size=256"] = "here";
+    p = call(r, "profileServer", jobj({{"gid", "1"}}));
+    CHECK_EQ(p["nick"].asStr(), "Guard");
+    CHECK_EQ(p["avatar_image"].asStr(), base64Encode("here"));
+    call(r, "profileServerSet", jobj({{"gid", "1"}, {"nick", ""}, {"avatar", Json()}}));
+    CHECK(me["nick"].isNull());
+    CHECK(me["avatar"].isNull());
+    CHECK(contains(fail(r, "profileServerSet", jobj({{"gid", "1"}, {"nick", std::string(33, 'n')}})),
+                   "32 characters"));
+    CHECK(contains(call(r, "profileServerSet", jobj({{"gid", "1"}}))["text"].asStr(), "Nothing to change"));
+}
+
 TEST(botapi_rich_presence) {
     Rig r;
     Json st = call(r, "rich");

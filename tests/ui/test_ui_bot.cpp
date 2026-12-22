@@ -104,6 +104,7 @@ TEST(ui_bots_add_rename_use_remove) {
 TEST(ui_profile_edit_name_about_and_picture) {
     Ui u(false);
     u.modServer();
+    u.r.d.botProfile["avatar"] = "abc123";
     u.go(Page::Profile);
     u.idle();
     u.secs(0.3);
@@ -157,6 +158,67 @@ TEST(ui_profile_edit_name_about_and_picture) {
     // sent, and the choice is forgotten
     CHECK(u.r.d.botProfile["avatar"].isStr());
     CHECK(!u.has("pf.forget"));
+}
+
+TEST(ui_profile_banner_tags_status_and_one_server) {
+    Ui u(false);
+    u.modServer();
+    u.r.d.addMember("1", "900", "RestoreBot", {});
+    u.go(Page::Profile);
+    u.idle();
+    u.secs(0.3);
+    CHECK(u.seen("No banner yet"));
+    // the preview follows while typing
+    u.type("pf.about", "I guard the gates.");
+    u.type("pf.tags", "security, fun");
+    u.idle();
+    CHECK(u.seen("I guard the gates."));
+    std::string gif = u.r.home() + "/wide.gif";
+    writeFile(gif, "GIF89a" + std::string(100, 'g'));
+    u.picks["Choose a banner"] = gif;
+    u.click("pf.banner.choose");
+    u.idle();
+    CHECK(u.seen("New banner: wide.gif"));
+    u.click("pf.save");
+    u.idle();
+    u.idle();
+    u.secs(0.3);
+    CHECK(startsWith(u.r.d.botProfile["banner"].asStr(), "data:image/gif;base64,"));
+    CHECK_EQ(u.r.d.appProfile["tags"].size(), (size_t)2);
+    CHECK(u.seen("Keeping the current banner"));
+    // one click sets the dot
+    u.click("pf.dot.dnd");
+    u.idle();
+    u.secs(0.3);
+    CHECK_EQ(u.r.c->engine().statusCfg()["status"].asStr(), "dnd");
+    // off again
+    u.click("pf.banner.remove");
+    u.idle();
+    CHECK(u.seen("taken off when you save"));
+    u.click("pf.save");
+    u.idle();
+    u.idle();
+    u.secs(0.3);
+    CHECK(u.r.d.botProfile["banner"].isNull());
+}
+
+TEST(ui_profile_in_one_server) {
+    Ui u(false);
+    u.H = 1700.f;
+    ImGui::GetIO().DisplaySize.y = u.H;
+    u.modServer();
+    u.r.d.addMember("1", "900", "RestoreBot", {});
+    u.go(Page::Profile);
+    u.idle();
+    u.secs(0.5);
+    CHECK(u.seen("Same picture as everywhere"));
+    u.type("pf.sv.nick", "Gatekeeper");
+    u.click("pf.sv.save");
+    u.idle();
+    u.idle();
+    u.secs(0.3);
+    CHECK_EQ(u.r.d.guilds["1"].members["900"]["nick"].asStr(), "Gatekeeper");
+    CHECK(u.r.d.botProfile["username"].isNull());
 }
 
 TEST(ui_profile_without_a_bot_points_to_connect) {

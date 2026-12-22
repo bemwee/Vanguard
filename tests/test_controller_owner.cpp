@@ -38,7 +38,7 @@ struct Customer {
         home = r.td.file(name + "_data");
         makeDirs(dir);
         exe = pathJoin(dir, "Vanguard.exe");
-        writeFile(exe, orig::fakeExe("12.2.0"));
+        writeFile(exe, orig::fakeExe("12.2.1"));
         plat.exeDir = dir;
         plat.exePath = exe;
         plat.restart = [this](const std::string& p) {
@@ -352,7 +352,7 @@ TEST(ctl_update_problems_are_friendly) {
     CHECK(errOf(r, "app.updateInstall") != "<no error>");
     std::string now;
     readFile(r.plat.exePath, now);
-    CHECK(now == orig::fakeExe("12.2.0"));
+    CHECK(now == orig::fakeExe("12.2.1"));
     r.plat.exePath = "";
     r.boot();
     r.call("app.updateCheck");
@@ -574,7 +574,7 @@ TEST(ctl_owner_publish_and_failures) {
     // the same version twice is refused
     CHECK(contains(errOf(r, "owner.publish", jobj({{"path", built}})), "already"));
     CHECK_EQ(r.g.releases.size(), 1u);
-    // no path given: the running Vanguard.exe itself (the default); here that is the 12.2.0 test exe, which
+    // no path given: the running Vanguard.exe itself (the default); here that is the 12.2.1 test exe, which
     // the app is already on
     CHECK(errOf(r, "owner.publish") != "<no error>");
     r.plat.exePath = "";

@@ -1,41 +1,22 @@
 #include "account.h"
-#include <map>
 #include "../core/util.h"
 #include "pagekit.h"
+#include "picture.h"
 
 namespace vg {
-
-std::function<ImTextureID(const unsigned char* pixels, int size)> MakeTexture;
 
 namespace {
 const char* kPrivacy = "https://github.com/bemwee/Vanguard/blob/main/PRIVACY.md";
 
-struct Picture {
-    ImTextureID tex = 0;
-    std::string key;
-};
-
-std::map<std::string, Picture>& Pictures() {
-    static std::map<std::string, Picture> p;
-    return p;
-}
-
 ImTextureID PictureOf(App& a, const std::string& who, const Json& person) {
     std::string file = person["picture"].asStr();
-    if (file.empty() || !MakeTexture || !a.C().platform().decodeImage)
+    if (file.empty())
         return 0;
-    Picture& p = Pictures()[who];
-    std::string key = person["id"].asStr() + "|" + std::to_string(person["at"].asInt());
-    if (p.key == key)
-        return p.tex;
-    p.key = key;
-    p.tex = 0;
-    const int size = 128;
-    std::string bytes, pixels;
-    if (readFile(pathJoin(a.C().home(), file), bytes) && a.C().platform().decodeImage(bytes, size, pixels) &&
-        pixels.size() == (size_t)size * size * 4)
-        p.tex = MakeTexture((const unsigned char*)pixels.data(), size);
-    return p.tex;
+    return Picture(a, who, person["id"].asStr() + "|" + std::to_string(person["at"].asInt()), 128, 128, [&] {
+        std::string bytes;
+        readFile(pathJoin(a.C().home(), file), bytes);
+        return bytes;
+    });
 }
 
 void Face(App& a, ImDrawList* dl, const std::string& who, const Json& person, ImVec2 c, float r) {
@@ -152,10 +133,6 @@ void AccountBody(App& a, bool first) {
     }
 }
 }  // namespace
-
-void ForgetPictures() {
-    Pictures().clear();
-}
 
 void OpenAccount(App& a, bool first) {
     App* ap = &a;

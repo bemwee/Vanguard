@@ -464,7 +464,7 @@ HttpResponse Discord::route(const HttpRequest& req, const std::string& m, const 
                 return reply(200, a);
             }
             if (s.size() >= 4) {
-                std::string uid = s[3];
+                std::string uid = s[3] == "@me" ? botId : s[3];
                 if (s.size() == 4 && m == "GET") {
                     auto it = g.members.find(uid);
                     if (it == g.members.end())
@@ -570,7 +570,7 @@ HttpResponse Discord::route(const HttpRequest& req, const std::string& m, const 
                 return reply(200, a);
             }
             if (s.size() == 4) {
-                std::string uid = s[3];
+                std::string uid = s[3] == "@me" ? botId : s[3];
                 if (m == "GET") {
                     auto it = g.bans.find(uid);
                     if (it == g.bans.end())
