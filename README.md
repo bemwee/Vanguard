@@ -63,35 +63,36 @@ Every module is **off until you switch it on**, has its own page, and can be set
 
 | Module | What it does |
 | --- | --- |
-| **Anti-Nuke** | an admin who deletes, bans or kicks too much in a short time loses their roles (or is kicked or banned) and the owner is told. Then the deleted categories, channels and roles are made again, with their permissions and their last messages. `/rebuild` does it by hand |
+| **Anti-Nuke** ⭐ | an admin who deletes, bans or kicks too much in a short time loses their roles (or is kicked or banned) and the owner is told. Then the deleted categories, channels and roles are made again, with their permissions and their last messages. `/rebuild` does it by hand |
 | **Your account** | optional: continue with Discord (Google comes later), and your name and picture show at the top. Your password is never seen, and nothing but the name and picture is kept |
 | **Looks** | 18 colour themes in three shapes (classic, round, square). The top bar and the icon follow the theme |
 | **Staff Levels** | each of your staff roles gets a level: helpers get the harmless commands, higher levels get kick, ban and the rest. Staff who type `!help` get a private list of their own commands |
-| **Event Log** | posts deleted and edited messages, joins, leaves, role, channel, ban and voice changes to a private channel |
+| **Event Log** ⭐ | posts deleted and edited messages, joins, leaves, role, channel, ban and voice changes to a private channel |
 | **Bulk Actions** ⭐ | ban a list of IDs, clean up everyone who joined in the last minutes, mute or move people in voice (the voice commands such as `/vmute` are free) |
 | **Tickets** | a button opens a private channel for the member and your staff; closing it saves a transcript |
 | **Reports and suggestions** | `/report`, right-click → *Report message*, `/suggest` with votes; your team gets a card with action buttons |
 | **Verify button, self-roles, keep roles** | a button to get in, buttons to pick roles, and roles that come back when someone rejoins. Roles with moderator powers are always refused |
 | **Auto replies and tags** | answer common questions; saved texts with `/tag` |
 | **Scheduled, sticky, auto clean-up** | repeated messages, a message that stays at the bottom, channels that empty themselves |
-| **Streamer Mode** ⭐ | a live post for Twitch, YouTube, Kick, TikTok or any other link (`/live`, `/offline`), one card with all your links (`/links`), and single links as cards. Hiding your keys and folders in the window while you stream is free (Settings) |
-| **Music** ⭐ | plays songs from a folder on your PC and MP3 radio stations. `/play /queue /skip /pause /resume /stop /volume /loop /shuffle /leave`; you decide who may use them. YouTube and Spotify don't allow bots to play their music, so they are not supported |
-| **Levels** ⭐ | points for chatting, a leaderboard, `/rank`, and roles as a reward |
-| **Giveaways** ⭐ | `/giveaway` with a button to take part, fair draws and re-rolls |
+| **Streamer Mode** | a live post for Twitch, YouTube, Kick, TikTok or any other link (`/live`, `/offline`), one card with all your links (`/links`), and single links as cards. Hiding your keys and folders in the window while you stream is free (Settings) |
+| **Music** | plays songs from a folder on your PC and MP3 radio stations. `/play /queue /skip /pause /resume /stop /volume /loop /shuffle /leave`; you decide who may use them. YouTube and Spotify don't allow bots to play their music, so they are not supported |
+| **Levels** | points for chatting, a leaderboard, `/rank`, and roles as a reward |
+| **Giveaways** | `/giveaway` with a button to take part, fair draws and re-rolls |
 | **Polls** | `/poll` makes a real Discord poll |
-| **Voice Rooms** ⭐ | whoever joins the lobby gets a voice channel of their own; it disappears when it is empty |
-| **Name filter and watchlist** | fixes rude or "!!!" names; copies what a watched person writes to your team |
+| **Voice Rooms** | whoever joins the lobby gets a voice channel of their own; it disappears when it is empty |
+| **Name filter** | fixes rude or "!!!" names |
+| **Watchlist** ⭐ | copies what a watched person writes to your team |
 | **Insights** ⭐ | who on your team did how much, what happens most, who keeps coming up |
 
 ---
 
 ## ⭐ Premium
 
-A Premium key switches on **Music, Levels, Giveaways, Voice Rooms, Streamer Mode, Bulk Actions and Insights**. You enter it once on the **License** page.
+A Premium key switches on **Anti-Nuke with rebuild, Event Log, Bulk Actions, Watchlist and Insights**. You enter it once on the **License** page.
 
-**What protects your server stays free:** moderation, cases, Auto Moderation, Anti-Raid, Anti-Nuke with rebuild, Event Log, tickets, reports, staff levels, restore and polls.
+**Free for everyone:** moderation, cases, Auto Moderation, Anti-Raid, tickets, reports, staff levels, restore, music, Streamer Mode, levels, giveaways, polls and voice rooms.
 
-A key is a one-time purchase, not a subscription (see the [Terms](TERMS.md), section 5). When it runs out, the Premium modules stop and your settings are kept. A key can be made for one computer: the seller then asks for the ID on your License page, and the key works on that PC only.
+A key is a one-time purchase, not a subscription (see the [Terms](TERMS.md), section 5). When it runs out, the Premium modules stop, **Anti-Nuke included**, and your settings are kept. The Dashboard warns you when a server is no longer protected. A key can be made for one computer: the seller then asks for the ID on your License page, and the key works on that PC only.
 
 ---
 

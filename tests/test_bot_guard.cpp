@@ -451,6 +451,9 @@ TEST(guard_goes_on_after_errors_and_a_restart) {
     r.e.reset();
     EngineOptions o;
     o.threads = false;
+    o.premium = [] {
+        return true;
+    };
     r.e.reset(new Engine(&r.d, &r.cfg, home, o));
     r.e->api.sleeper = [](double) {
     };

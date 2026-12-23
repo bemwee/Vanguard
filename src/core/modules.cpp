@@ -80,7 +80,7 @@ void Modules::logEvent(const std::string& gid, const char* option, const std::st
                        const std::vector<std::pair<std::string, std::string>>& fields,
                        const std::string& inChannel) {
     Json c = cfg(gid, "eventlog");
-    if (!c["enabled"].asBool() || !c[option].asBool() || c["channel"].asStr().empty())
+    if (!on(gid, "eventlog") || !c[option].asBool() || c["channel"].asStr().empty())
         return;
     if (!inChannel.empty()) {
         if (inChannel == c["channel"].asStr())
@@ -136,7 +136,7 @@ void Modules::onEvent(const std::string& t, const Json& d) {
                   {"Account age",
                    std::to_string(age) + " day(s)" + (age < 7 ? "  \xE2\x9A\xA0 new account" : "")}});
         Json w = cfg(gid, "watch");
-        if (w["enabled"].asBool())
+        if (on(gid, "watch"))
             for (const Json& x : w["items"].arr())
                 if (x["user"].asStr() == u["id"].text())
                     queueCard(w["channel"].asStr(),
@@ -263,7 +263,7 @@ void Modules::onMessage(const Json& m) {
     std::string gid = m["guild_id"].text(), cid = m["channel_id"].text(), uid = m["author"]["id"].text(),
                 text = m["content"].asStr(), low = lower(trim(text));
     Json w = cfg(gid, "watch");
-    if (w["enabled"].asBool() && cid != w["channel"].asStr())
+    if (on(gid, "watch") && cid != w["channel"].asStr())
         for (const Json& x : w["items"].arr())
             if (x["user"].asStr() == uid) {
                 queueCard(w["channel"].asStr(), embed("Watched member wrote", AMBER,
@@ -669,6 +669,8 @@ void Modules::giveRolesBack(const std::string& gid, const std::string& uid) {
 // Watchlist, last deleted message, voice
 std::string Modules::watch(const std::string& gid, const std::string& uid, const std::string& note, bool add,
                            const std::string& by) {
+    if (add)
+        e_.needPremium("watch");
     std::lock_guard<std::mutex> l(stateMu_);
     Json c = cfg(gid, "watch");
     Json items = Json::array();

@@ -418,7 +418,6 @@ static const std::pair<const char*, const char*> kMusic[] = {
     {"volume", "percent"}, {"loop", "what"}, {"shuffle", ""}, {"leave", ""}};
 
 static Json rankCard(Engine& e, const std::string& gid, const std::string& uid) {
-    e.needPremium("levels");
     if (!e.modules.on(gid, "levels"))
         throw UserError("Levels are not switched on in this server.");
     Json r = e.community.rank(gid, uid);
@@ -437,7 +436,6 @@ static Json rankCard(Engine& e, const std::string& gid, const std::string& uid) 
 }
 
 static Json leaderboardCard(Engine& e, const std::string& gid) {
-    e.needPremium("levels");
     if (!e.modules.on(gid, "levels"))
         throw UserError("Levels are not switched on in this server.");
     std::string t;
@@ -709,7 +707,6 @@ static void runCommand(Ctx& c) {
         else if (name == "tag")
             reply(c, e.modules.tag(gid, S("name")), jobj({{"flags", 0}}));
         else if (name == "queue") {
-            e.needPremium("music");
             if (!e.modules.on(gid, "music"))
                 throw UserError("Music is not switched on in this server.");
             Json post = e.music.card(gid);

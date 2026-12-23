@@ -522,6 +522,7 @@ Json Guard::saveNow(const std::string& gid) {
 }
 
 Json Guard::rebuild(const std::string& gid, const Json& ids, const std::string& by) {
+    e_.needPremium("antinuke");
     long long n = 0;
     {
         std::lock_guard<std::mutex> l(mu_);

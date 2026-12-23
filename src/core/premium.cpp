@@ -5,24 +5,16 @@ namespace premium {
 
 const std::vector<Feature>& features() {
     static const std::vector<Feature> list = {
-        {"music",
-         "Music",
-         "Your songs and internet radio in voice channels.",
-         {"play", "queue", "skip", "pause", "resume", "stop", "volume", "loop", "shuffle", "leave"}},
-        {"levels", "Levels", "Points, a leaderboard and roles as a reward.", {"rank", "leaderboard"}},
-        {"giveaways",
-         "Giveaways",
-         "A button to take part and fair draws. Polls are free.",
-         {"giveaway", "giveaway-end", "giveaway-reroll"}},
-        {"rooms", "Voice Rooms", "Everybody can open a voice channel of their own.", {}},
-        {"streamer",
-         "Streamer Mode",
-         "Live posts and link cards. Hiding private things on your screen is free.",
-         {"live", "offline", "links"}},
+        {"antinuke",
+         "Anti-Nuke",
+         "Stops a rogue admin and puts deleted channels, roles and messages back.",
+         {"rebuild"}},
+        {"eventlog", "Event Log", "What was deleted, edited or changed, and by whom.", {}},
         {"bulk",
          "Bulk Actions",
          "Ban a whole list, or everybody who joined in a raid.",
          {"massban", "cleanjoins"}},
+        {"watch", "Watchlist", "Copies what a watched person writes to your team.", {"watch"}},
         {"insights", "Insights", "Who moderates how much, and who causes trouble.", {"modstats"}}};
     return list;
 }

@@ -269,7 +269,6 @@ Json Modules::goLive(const std::string& gid, const std::string& title, const std
                      const std::string& by) {
     // two quick presses must not post twice
     std::lock_guard<std::mutex> one(liveMu_);
-    e_.needPremium("streamer");
     Json c = cfg(gid, "streamer");
     needOn(c);
     needLink(c["url"].asStr());
@@ -325,7 +324,6 @@ Json Modules::endLive(const std::string& gid, const std::string& by) {
 }
 
 Json Modules::streamLinks(const std::string& gid) const {
-    e_.needPremium("streamer");
     Json c = cfg(gid, "streamer");
     needOn(c);
     if (c["items"].size() == 0)
@@ -337,7 +335,6 @@ Json Modules::streamLinks(const std::string& gid) const {
 
 Json Modules::postLink(const std::string& gid, const std::string& cid, const std::string& typed,
                        const std::string& title, const std::string& text, const std::string& by) {
-    e_.needPremium("streamer");
     needLink(typed);
     std::string url = streamer::cleanUrl(typed);
     std::string where = e_.cache.channel(gid, cid)["name"].asStr();

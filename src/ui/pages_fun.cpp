@@ -357,18 +357,14 @@ struct GiveawaysPage : PageBase {
         }
         ui::Gap(14.f);
         std::vector<float> w = ui::Columns(2, 16.f);
-        const bool premium = a.St()["license"]["premium"].asBool();
         ui::ColumnBegin(w[0]);
-        if (premium) {
-            Start(a, gid);
-            ui::Gap(14.f);
-        }
+        Start(a, gid);
+        ui::Gap(14.f);
         Poll(a, gid);
         ui::ColumnEnd();
         ImGui::SameLine(0.f, 16.f);
         ui::ColumnBegin(w[1]);
-        if (premium || !Locked(a, "Giveaways"))
-            Running(a, gid);
+        Running(a, gid);
         ui::ColumnEnd();
     }
 

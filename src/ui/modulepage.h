@@ -125,6 +125,8 @@ struct ModulePage : PageBase {
     }
 
     void DrawModule(App& a, const std::string& gid, const ModDef& m) {
+        if (premium::needs(m.id) && Locked(a, m.name.c_str(), 0.f))
+            return;
         Draft& dr = d[m.id];
         std::string id = "mo." + m.id;
         if (ui::CardBegin(id.c_str(), m.name.c_str(), m.about.c_str())) {

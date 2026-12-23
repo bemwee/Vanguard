@@ -27,8 +27,8 @@ constexpr NewThing kNewThings[] = {
     {Page::Rooms, "Voice Rooms", "Join the lobby and get a voice channel of your own. It closes by itself.",
      true},
     {Page::License, "Premium",
-     "Music, Levels, Giveaways, Voice Rooms, Streamer Mode, Bulk Actions and Insights now need a key. "
-     "Protection, moderation and polls stay free.",
+     "Anti-Nuke, Event Log, Bulk Actions, Watchlist and Insights now need a key. "
+     "Music, Streamer Mode and everyday moderation are free.",
      false},
     {Page::SelfRoles, "Pick many roles at once", "Tick as many roles as you like in one list.", false},
     {Page::AutoMod, "Auto Moderation says why",

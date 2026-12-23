@@ -20,10 +20,10 @@ inline std::string Plural(long long n, const char* one, const char* many = nullp
 }
 
 /// a Premium page without a key: says what it is and where to enter one. True = that is all there is to show.
-inline bool Locked(App& a, const char* what) {
+inline bool Locked(App& a, const char* what, float gap = 14.f) {
     if (a.St()["license"]["premium"].asBool())
         return false;
-    ui::Gap(14.f);
+    ui::Gap(gap);
     if (ui::CardBegin("pr.locked", (std::string(what) + " is part of Premium").c_str(),
                       "Your settings are kept. It starts working as soon as you enter a key.")) {
         if (ui::Btn("pr.key", "Enter a key", Icon::Key))

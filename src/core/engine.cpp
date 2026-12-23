@@ -489,9 +489,6 @@ void Engine::tick() {
         automod.tick();
         modules.tick();
         community.tick();
-        // the key ran out in the middle of a song
-        if (!premium())
-            music.stopAll();
         guard.tick();
         for (const Json& c : store.dueCases()) {
             std::string gid = c["guild_id"].text();
@@ -864,6 +861,12 @@ Json Engine::state() const {
     Json raids = Json::array();
     for (auto& g : raid.activeGuilds())
         raids.push(g);
+    // Anti-Nuke is switched on there, but there is no key (any more)
+    Json unguarded = Json::array();
+    if (!premium())
+        for (const Json& g : cache.guildSummaries())
+            if (modules.cfg(g["id"].asStr(), "antinuke")["enabled"].asBool())
+                unguarded.push(g["name"].asStr());
     double on = onlineAt;
     return jobj(
         {{"rev", ++rev_},
@@ -877,7 +880,8 @@ Json Engine::state() const {
          {"app_id", cache.appId()},
          {"guilds", guildList()},
          {"messages", msgCount.load()},
-         {"raids", raids}});
+         {"raids", raids},
+         {"unguarded", unguarded}});
 }
 
 }  // namespace vg

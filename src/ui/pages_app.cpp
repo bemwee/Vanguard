@@ -192,7 +192,7 @@ struct License : PageBase {
                 ui::Text("Free plan", col::text, F.mid);
                 ui::Gap(4.f);
                 ui::Note(
-                    "Moderation, Anti-Nuke, Anti-Raid, Auto Moderation, tickets, restore and more are free. A key adds what is listed below.",
+                    "Moderation, Auto Moderation, Anti-Raid, tickets, restore, music, Streamer Mode and more are free. A key adds what is listed below.",
                     col::textDim);
             }
             if (!L["error"].asStr().empty()) {

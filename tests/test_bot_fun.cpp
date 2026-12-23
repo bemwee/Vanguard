@@ -302,30 +302,47 @@ TEST(premium_modules_do_nothing_without_a_key) {
     Rig r;
     r.ready();
     Engine& e = r.E();
-    for (const char* id : {"music", "levels"})
+    setMod(r, "eventlog", jobj({{"channel", "101"}}));
+    setMod(r, "watch",
+           jobj({{"channel", "101"}, {"items", jarr({jobj({{"user", "21"}, {"note", "spam"}})})}}));
+    for (const char* id : {"antinuke", "music", "levels", "rooms", "streamer"})
         setMod(r, id, Json::object());
-    setMod(r, "rooms", jobj({{"lobby", "102"}}));
-    r.E().community.startGiveaway("1", "100", "Nitro", 3600, 1, "", "owner");
+    auto busy = [&] {
+        size_t before = r.sentTo("101").size();
+        e.modules.onMessage(r.msg("21", "hello there"));
+        e.modules.onEvent("GUILD_BAN_ADD", jobj({{"guild_id", "1"}, {"user", r.member("22")["user"]}}));
+        for (int i = 0; i < 3; i++)
+            e.modules.tick();
+        return r.sentTo("101").size() - before;
+    };
+    CHECK(busy() > 0);
+    CHECK_EQ(e.state()["unguarded"].size(), (size_t)0);
     r.premium = false;
     // the settings stay, but nothing listens to them
-    CHECK(e.modules.cfg("1", "levels")["enabled"].asBool());
-    for (const char* id : {"music", "levels", "rooms"})
+    CHECK(e.modules.cfg("1", "antinuke")["enabled"].asBool());
+    for (const char* id : {"antinuke", "eventlog", "watch"})
         CHECK(!e.modules.on("1", id));
-    size_t channels = r.d.guilds["1"].channels.size();
-    voice(r, "21", "102");
-    CHECK_EQ(r.d.guilds["1"].channels.size(), channels);
+    CHECK_EQ(busy(), (size_t)0);
+    CHECK_EQ(e.state()["unguarded"].size(), (size_t)1);
+    // music, streaming and the fun part are for everybody
+    for (const char* id : {"music", "levels", "rooms", "streamer"})
+        CHECK(e.modules.on("1", id));
     // from Discord
-    for (const char* c : {"play", "queue", "skip", "rank", "leaderboard", "live", "links", "modstats"})
+    for (const char* c : {"rebuild", "modstats"})
         CHECK(contains(slash(r, "10", c)["content"].asStr(), "needs Vanguard Premium"));
-    CHECK(contains(slash(r, "10", "giveaway", {{"prize", "x"}, {"duration", "1h"}})["content"].asStr(),
-                   "Giveaways needs Vanguard Premium"));
+    CHECK(contains(slash(r, "10", "watch", {{"member", "22"}, {"reason", "x"}})["content"].asStr(),
+                   "Watchlist needs Vanguard Premium"));
     CHECK(contains(slash(r, "10", "massban", {{"ids", "123456789012345678"}})["content"].asStr(),
                    "Bulk Actions needs"));
     CHECK(contains(slash(r, "10", "cleanjoins", {{"action", "kick"}})["content"].asStr(),
                    "Bulk Actions needs"));
+    for (const char* c : {"rank", "leaderboard", "queue", "links", "giveaway-end"})
+        CHECK(!contains(slash(r, "10", c)["content"].asStr(), "Premium"));
+    // taking somebody off the list still works
+    CHECK(contains(slash(r, "10", "unwatch", {{"member", "21"}})["content"].asStr(), "No longer watching"));
     std::string help = slash(r, "10", "help")["embeds"].dump();
-    CHECK(!contains(help, "/massban") && !contains(help, "/play"));
-    CHECK(contains(help, "/poll") && contains(help, "/ban") && contains(help, "/rebuild"));
+    CHECK(!contains(help, "/massban") && !contains(help, "/rebuild") && !contains(help, "`/watch`"));
+    CHECK(contains(help, "/poll") && contains(help, "/ban") && contains(help, "/play"));
     // from the window
     auto refused = [&](const char* action, Json p) {
         p["gid"] = "1";
@@ -337,19 +354,17 @@ TEST(premium_modules_do_nothing_without_a_key) {
         return false;
     };
     CHECK(refused("insights", Json::object()));
+    CHECK(refused("guardRebuild", Json::object()));
     CHECK(refused("massBan", jobj({{"ids", "123456789012345678"}})));
-    CHECK(refused("moduleSet", jobj({{"id", "music"}, {"cfg", jobj({{"enabled", true}})}})));
-    CHECK(refused("streamLink", jobj({{"channelId", "100"}, {"url", "https://twitch.tv/x"}})));
-    // switching one off is always fine, and so is everything that protects a server
-    CHECK(!refused("moduleSet", jobj({{"id", "music"}, {"cfg", jobj({{"enabled", false}})}})));
-    CHECK(!refused("moduleSet", jobj({{"id", "antinuke"}, {"cfg", jobj({{"enabled", true}})}})));
+    CHECK(refused("moduleSet", jobj({{"id", "antinuke"}, {"cfg", jobj({{"enabled", true}})}})));
+    // switching one off is always fine
+    CHECK(!refused("moduleSet", jobj({{"id", "antinuke"}, {"cfg", jobj({{"enabled", false}})}})));
+    CHECK(!refused("moduleSet", jobj({{"id", "levels"}, {"cfg", jobj({{"enabled", true}})}})));
     const Json all = botInvoke(e, "modules", jobj({{"gid", "1"}}));
     for (const Json& m : all["list"].arr()) {
         CHECK_EQ(m["locked"].asBool(), premium::needs(m["id"].asStr()));
         CHECK(!(m["locked"].asBool() && m["on"].asBool()));
     }
-    // what was started with a key can still be ended
-    CHECK(contains(slash(r, "10", "giveaway-end")["content"].asStr(), "is over"));
     r.premium = true;
-    CHECK(e.modules.on("1", "levels"));
+    CHECK(e.modules.on("1", "eventlog"));
 }

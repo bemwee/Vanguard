@@ -204,7 +204,6 @@ Json Community::giveawayMessage(const Json& g) const {
 std::string Community::startGiveaway(const std::string& gid, const std::string& cid,
                                      const std::string& prizeIn, long long seconds, long long winners,
                                      const std::string& role, const std::string& by) {
-    e_.needPremium("giveaways");
     std::string prize = clip(trim(prizeIn), 200);
     if (prize.empty())
         throw UserError("Say what people can win.");
@@ -343,7 +342,6 @@ std::string Community::endGiveaway(const std::string& gid, const std::string& ci
 
 std::string Community::reroll(const std::string& gid, const std::string& cid, const std::string& which,
                               const std::string& by) {
-    e_.needPremium("giveaways");
     std::lock_guard<std::mutex> l(giveMu_);
     Json all = e_.store.getGs(gid, "giveaways");
     Json* g = findGiveaway(all, cid, which, true);

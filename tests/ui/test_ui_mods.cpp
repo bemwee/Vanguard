@@ -517,18 +517,18 @@ TEST(ui_nothing_is_cut_off_in_a_small_window_restore) {
 TEST(ui_premium_pages_say_so_and_open_with_a_key) {
     Ui u(false);
     u.modServer(false);
-    for (Page p : {Page::Music, Page::Levels, Page::Rooms, Page::Streamer, Page::Bulk, Page::Insights,
-                   Page::Giveaways}) {
+    for (Page p : {Page::AntiNuke, Page::EventLog, Page::Bulk, Page::Insights, Page::Names}) {
         u.go(p);
         u.idle();
         CHECK(u.seen("is part of Premium"));
         CHECK(u.has("pr.key"));
         CHECK(u.dups.empty());
     }
-    // polls are free
-    CHECK(u.has("gw.ask"));
-    CHECK(!u.has("gw.start"));
-    for (Page p : {Page::AntiNuke, Page::AutoMod, Page::AntiRaid, Page::Tickets}) {
+    // the name filter beside the watchlist is free
+    CHECK(u.has("mo.names.save"));
+    CHECK(!u.has("mo.watch.save"));
+    for (Page p : {Page::Music, Page::Levels, Page::Rooms, Page::Streamer, Page::Giveaways, Page::AutoMod,
+                   Page::AntiRaid, Page::Tickets}) {
         u.go(p);
         u.idle();
         CHECK(!u.seen("is part of Premium"));
@@ -537,7 +537,14 @@ TEST(ui_premium_pages_say_so_and_open_with_a_key) {
     u.idle();
     CHECK(u.seen("Premium"));
     CHECK(!u.seen("Not available"));
-    u.go(Page::Music);
+    // somebody who had Anti-Nuke on is told that it stopped
+    u.r.c->engine().store.setGs("1", "module.antinuke", jobj({{"enabled", true}}));
+    u.go(Page::Dashboard);
+    u.idle();
+    u.idle();
+    CHECK(u.seen("Anti-Nuke is not protecting"));
+    CHECK(u.has("dash.key"));
+    u.go(Page::AntiNuke);
     u.idle();
     u.click("pr.key");
     u.idle();
@@ -547,8 +554,8 @@ TEST(ui_premium_pages_say_so_and_open_with_a_key) {
     u.click("lic.activate");
     u.idle();
     u.idle();
-    u.go(Page::Music);
+    u.go(Page::AntiNuke);
     u.idle();
     CHECK(!u.seen("is part of Premium"));
-    CHECK(u.has("mu.folder"));
+    CHECK(u.seen("Your saved server"));
 }

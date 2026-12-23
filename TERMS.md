@@ -34,7 +34,7 @@ You agree to:
 
 ## 5. Licence keys and revocation
 
-Some features need a licence key (Premium): Music, Levels, Giveaways, Voice Rooms, Streamer Mode, Bulk Actions and Insights. The License page always shows the current list. A key is personal to you and may not be shared or resold. The owner may revoke a key or a computer, for example for abuse, payment fraud or resale. Asking for a refund you are entitled to is never a reason to revoke anything else. The program then stops working on that computer. A revoked computer is identified only by its anonymous ID (see the Privacy Policy).
+Some features need a licence key (Premium): Anti-Nuke with rebuild, Event Log, Bulk Actions, Watchlist and Insights. Without a valid key these do nothing, so a server is not protected by Anti-Nuke after the key ends. The License page always shows the current list. A key is personal to you and may not be shared or resold. The owner may revoke a key or a computer, for example for abuse, payment fraud or resale. Asking for a refund you are entitled to is never a reason to revoke anything else. The program then stops working on that computer. A revoked computer is identified only by its anonymous ID (see the Privacy Policy).
 
 **No subscriptions and no surprise charges:**
 

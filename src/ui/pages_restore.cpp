@@ -177,6 +177,16 @@ struct Dashboard : PageBase {
                 "dash.bot", "Moderation bot",
                 "Turn the bot on to use Moderation, Auto Mod, Anti-Raid, slash commands and the buttons. It stays on while this window is open.")) {
             a.BotButton(true);
+            if (const Json& off = s["engine"]["unguarded"]; off.size()) {
+                std::string where = off.at(0).asStr();
+                if (off.size() > 1)
+                    where += " and " + std::to_string(off.size() - 1) + " more";
+                ui::Gap(8.f);
+                ui::Callout("Anti-Nuke is not protecting " + where + ". It needs a Premium key now.", 1);
+                if (ui::Btn("dash.key", "Enter a key", Icon::Key))
+                    a.GoTo(Page::License);
+                ui::Gap(8.f);
+            }
 
             struct Q {
                 const char* id;

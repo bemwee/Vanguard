@@ -219,7 +219,6 @@ void Music::checkChannel(const std::string& gid, const std::string& cid) {
 
 std::string Music::play(const std::string& gid, const std::string& cid, const std::vector<Track>& tracks,
                         bool next) {
-    e_.needPremium("music");
     if (tracks.empty())
         throw UserError("There is nothing to play.");
     checkChannel(gid, cid);
@@ -367,7 +366,6 @@ Json Music::card(const std::string& gid) {
 // From Discord
 std::string Music::command(const std::string& gid, const Json& member, const std::string& what,
                            const Json& value) {
-    e_.needPremium("music");
     Json c = e_.modules.cfg(gid, "music");
     if (!c["enabled"].asBool())
         throw UserError("Music is not switched on in this server.");

@@ -1,5 +1,5 @@
-// premium.h - what needs a Premium key. Protection (Anti-Nuke, Anti-Raid, Auto Moderation, the ordinary
-// moderation commands) is never on this list.
+// premium.h - what needs a Premium key: the heavy moderation modules. The ordinary moderation commands,
+// Auto Moderation, Anti-Raid, music and everything for the members are free.
 #pragma once
 #include <string>
 #include <vector>
