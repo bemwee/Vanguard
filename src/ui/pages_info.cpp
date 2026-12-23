@@ -2,6 +2,7 @@
 #include "pagekit.h"
 #include "logo.h"
 #include "pages.h"
+#include "whatsnew.h"
 
 namespace vg {
 namespace {
@@ -13,7 +14,7 @@ struct Point {
 
 const Point kDoes[] = {
     {"Moderation", "Warn, time out, kick, ban, notes, cases with reasons, purge, slowmode and lockdown."},
-    {"Slash commands", "49 commands, Mod Buttons, right-click actions and a private !help for your staff."},
+    {"Slash commands", "65 commands, Mod Buttons, right-click actions and a private !help for your staff."},
     {"Staff Levels",
      "New staff get the harmless commands. Kick, ban and the rest are for the people you trust."},
     {"Anti-Nuke", "A rogue admin loses their roles, and deleted channels, roles and messages are put back."},
@@ -21,6 +22,8 @@ const Point kDoes[] = {
      "Stops join raids, spam, bad words, links and invites by your own rules."},
     {"Event Log and message archive", "See what was edited or deleted, and by whom."},
     {"For your members", "Tickets, reports, suggestions, verification, self roles, auto replies and tags."},
+    {"Music", "Your own songs and internet radio in voice channels, with a queue and /play."},
+    {"Fun", "Levels with rewards, giveaways, polls, and voice rooms that open by themselves."},
     {"Automatic helpers", "Scheduled and sticky messages, channel clean-up, name filter and a watchlist."},
     {"Streamer Mode",
      "One press posts that you are live, and your links look good. Private things can be hidden."},
@@ -28,7 +31,7 @@ const Point kDoes[] = {
     {"Your bot", "Several bots, bot profile, status and Rich Presence, insights and a live chat."},
 };
 
-const Point kNew[] = {
+const Point kEarlier[] = {
     {"Anti-Nuke rebuilds",
      "Channels, categories, roles and messages come back after a grief. /rebuild does it by hand."},
     {"Staff Levels and !help", "Four levels for your staff roles, and a command list only they can see."},
@@ -38,12 +41,11 @@ const Point kNew[] = {
      "18 colour themes, three shapes (classic, round, square), and the top bar follows the theme."},
     {"New logo", "A V instead of the old shield. The window's icon takes the colour of your theme."},
     {"Bot profile", "A live preview, banner, tags, the status dot, and a different look per server."},
-    {"This page", "Everything about Vanguard in one place."},
     {"From 12.1", "Streamer Mode, and lists that scroll all the way to your last channel."},
 };
 
 const Point kNot[] = {
-    {"Music", "The bot doesn't play music."},
+    {"YouTube and Spotify", "They don't allow bots to play their music. Your own files and radio work."},
     {"Threads, forum posts, pins and reactions",
      "Discord gives bots no way to bring these back after a grief."},
     {"Protection from the owner", "Nobody can take roles from the owner of a server, not even a bot."},
@@ -91,17 +93,44 @@ struct Info : PageBase {
         }
         ui::CardEnd();
         ui::Gap(14.f);
+        WhatsNew(a);
+        ui::Gap(14.f);
         std::vector<float> w = ui::Columns(2, 16.f);
         ui::ColumnBegin(w[0]);
         Points("in.does", "What it can do", nullptr, Icon::Check, col::good, kDoes);
         ui::ColumnEnd();
         ImGui::SameLine(0.f, 16.f);
         ui::ColumnBegin(w[1]);
-        Points("in.new", "New in version 12.2", nullptr, Icon::Plus, col::accentHi, kNew);
+        Points("in.earlier", "Added earlier in 12", nullptr, Icon::Plus, col::accentHi, kEarlier);
         ui::Gap(14.f);
         Points("in.not", "What it doesn't have", "So nobody buys it for the wrong reason.", Icon::Close,
                col::textMute, kNot);
         ui::ColumnEnd();
+    }
+
+    void WhatsNew(App& a) {
+        std::string title = std::string("New in version ") + kNewVersion;
+        if (ui::CardBegin("in.new", title.c_str())) {
+            bool first = true;
+            for (const NewThing& n : kNewThings) {
+                if (!first)
+                    ui::Rule();
+                first = false;
+                if (n.page != Page::Count) {
+                    if (ui::Btn((std::string("in.open.") + PageKey(n.page)).c_str(), "Open", Icon::Arrow,
+                                n.badge ? BtnStyle::Primary : BtnStyle::Ghost, true, 104.f))
+                        a.GoTo(n.page);
+                    ImGui::SameLine(0.f, 16.f);
+                }
+                ImGui::BeginGroup();
+                float w = ui::Room();
+                ui::Text(n.title, col::text, nullptr, w);
+                ui::Nudge(-6.f);
+                ui::Text(n.text, col::textDim, F.small, w);
+                ImGui::EndGroup();
+            }
+        }
+        ui::CardEnd();
     }
 
     void Creator(App& a) {

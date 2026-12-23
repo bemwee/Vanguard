@@ -276,9 +276,136 @@ TEST(automod_settings_normalize_and_find) {
                    {"channel_id", "0"},
                    {"author", jobj({{"id", "1"}, {"username", "t"}})},
                    {"content", "darn it"}});
-    CHECK_EQ(probe.find(m, s), "Bad word");
+    CHECK_EQ(probe.find(m, s), "Bad word: \"darn\"");
     m["content"] = "fine";
     CHECK_EQ(probe.find(m, s), "");
+}
+
+// a real server's rules post
+static const char* const kRules =
+    "# 🛡️ ┃ VANGUARD RULES\n"
+    "*Moderate, protect and restore. That starts here.*\n"
+    "━━━━━━━━━━━━━━━━━━━━\n"
+    "\n"
+    "**🌸 1 ┃ Be respectful**\n"
+    "> No harassment, hate speech, threats or personal attacks.\n"
+    "\n"
+    "**🚫 2 ┃ No spam or raiding**\n"
+    "> No flooding, mass pings, or planning raids on any server.\n"
+    "\n"
+    "**🔞 3 ┃ Keep it clean**\n"
+    "> No NSFW, gore or illegal content.\n"
+    "\n"
+    "**📢 4 ┃ No advertising**\n"
+    "> No promos or invites without staff permission, including in DMs.\n"
+    "\n"
+    "**💬 5 ┃ Use the right channels**\n"
+    "> Stay on topic, and open a ticket if you need private help.\n"
+    "\n"
+    "**👤 6 ┃ Protect privacy**\n"
+    "> Never share anyone's personal info, including your own.\n"
+    "\n"
+    "**📜 7 ┃ Follow Discord's rules**\n"
+    "> Discord's Terms and Community Guidelines apply here. You must meet Discord's minimum age.\n"
+    "\n"
+    "**⚖️ 8 ┃ Respect staff decisions**\n"
+    "> Disagree? Open a ticket. Don't argue in chat or evade a ban.\n"
+    "\n"
+    "# 💎 ┃ USING VANGUARD\n"
+    "━━━━━━━━━━━━━━━━━━━━\n"
+    "\n"
+    "**🔑 9 ┃ Keep your token and key secret**\n"
+    "> Staff will **never** ask for your bot token or password. Leaked your token? Reset it right away.\n"
+    "\n"
+    "**📦 10 ┃ Official downloads only**\n"
+    "> Get Vanguard only from <https://github.com/bemwee/Vanguard/releases>. Don't post other copies here.\n"
+    "\n"
+    "**🏴‍☠️ 11 ┃ No cracks or key sharing**\n"
+    "> No bypassing the licence, and no sharing or reselling keys.\n"
+    "\n"
+    "**⚔️ 12 ┃ Don't misuse Vanguard**\n"
+    "> Only use it on servers you own or are allowed to moderate.\n"
+    "\n"
+    "**🐛 13 ┃ Report security issues privately**\n"
+    "> Use **Security → Report a vulnerability** on GitHub, never a public channel.\n"
+    "\n"
+    "━━━━━━━━━━━━━━━━━━━━\n"
+    "**🚨 If you break a rule**\n"
+    "⚠️ Warn → 🔇 Timeout → 👢 Kick → 🔨 Ban\n"
+    "*Serious cases can mean an instant ban.*\n"
+    "\n"
+    "🤖 *This server uses a moderation bot that checks and saves messages, including edited and deleted ones, to keep everyone safe. Questions about your data? Open a ticket.*\n"
+    "\n"
+    "✅ **By staying here, you agree to these rules.**\n";
+
+TEST(automod_everyday_words_are_not_bad_words) {
+    Rig r;
+    AutoMod probe(r.E());
+    Json s =
+        automodNormalize(jobj({{"badwords", "*ass\n*hell\n*hoe\n*bugger\n*loser\n*crap\n*tard\n*screw you"},
+                               {"spam_on", false},
+                               {"dupes_on", false}}));
+    auto why = [&](const std::string& t) {
+        return probe.find(jobj({{"guild_id", "1"}, {"author", jobj({{"id", "1"}})}, {"content", t}}), s);
+    };
+    CHECK_EQ(why(kRules), "");
+    CHECK_EQ(why("No mass pings! Pass the _glass_, MASS! bypass class"), "");
+    CHECK_EQ(why("PowerShell, a shoe, a debugger, closer, scrap, mustard"), "");
+    CHECK_EQ(why("screw your shelf to the wall"), "");
+    // the real thing is still caught, and the reason says what it was
+    CHECK_EQ(why("you dumbass"), "Bad word: \"dumbass\" (on your list as `*ass`)");
+    CHECK_EQ(why("what a jack@$$!"), "Bad word: \"jackass\" (on your list as `*ass`)");
+    CHECK(contains(why("mass pings, ass"), "\"ass\""));
+    CHECK(!why("hell!").empty());
+    CHECK(!why("oh screw you!").empty());
+    // words both sides open, and an everyday word that was listed on purpose
+    s["badwords"] = "*ass*, *mass";
+    CHECK_EQ(why("my password, an assistant"), "");
+    CHECK(!why("you asshole").empty());
+    CHECK(contains(why("mass"), "*mass"));
+    s["badwords_on"] = false;
+    s["emoji_on"] = true;
+    s["lines_on"] = true;
+    CHECK(contains(why(kRules), "Too many emoji ("));
+    s["emoji_on"] = false;
+    CHECK(contains(why(kRules), "the limit is 15"));
+}
+
+TEST(automod_staff_can_post_in_rules_channels) {
+    Rig r;
+    // 110 by name, 111 because only staff can write there, 112 because members can
+    r.d.addChannel("1", "110", "\xF0\x9F\x93\x9C-rules", 0, "", 4);
+    r.d.addChannel("1", "111", "info", 0, "", 5);
+    r.d.addChannel("1", "112", "members", 0, "", 6);
+    Json no = jobj({{"id", "1"}, {"type", 0}, {"allow", "0"}, {"deny", "2048"}});
+    Json yes = jobj({{"id", "70"}, {"type", 0}, {"allow", "2048"}, {"deny", "0"}});
+    Json staff = jobj({{"id", "50"}, {"type", 0}, {"allow", "2048"}, {"deny", "0"}});
+    for (Json& c : r.d.guilds["1"].channels) {
+        if (c["id"].asStr() == "111")
+            c["permission_overwrites"] = jarr({no, staff});
+        if (c["id"].asStr() == "112")
+            c["permission_overwrites"] = jarr({no, yes, staff});
+    }
+    r.ready();
+    r.setAutomod(jobj({{"badwords", "darn"},
+                       {"spam_on", false},
+                       {"dupes_on", false},
+                       {"ignore_mods", false},
+                       {"emoji_on", true},
+                       {"lines_on", true},
+                       {"log_channel", "101"},
+                       {"timeout_after", 1}}));
+    for (const char* who : {"10", "11"}) {
+        CHECK(!send(r, who, kRules, "110"));
+        CHECK(!send(r, who, "darn", "111"));
+        CHECK(send(r, who, "darn", "112"));
+        CHECK(send(r, who, "darn", "100"));
+    }
+    // members get no free pass
+    CHECK(send(r, "21", "darn", "110"));
+    // the report names the word, and why the owner wasn't timed out
+    CHECK(hasText(r.sentTo("101")[0], "Bad word: \\\"darn\\\""));
+    CHECK(hasText(r.sentTo("101")[0], "punish the owner"));
 }
 
 // Anti-raid

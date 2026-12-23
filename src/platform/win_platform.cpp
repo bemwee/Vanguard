@@ -17,6 +17,7 @@
 #include "../core/util.h"
 #include <windows.h>
 #include <shellapi.h>
+#include <shobjidl.h>
 #include <commdlg.h>
 #include <wincrypt.h>
 #include <dpapi.h>
@@ -233,6 +234,22 @@ bool decodeImage(const std::string& file, int w, int h, std::string& pixels) {
            SUCCEEDED(rgba->CopyPixels(nullptr, (UINT)w * 4, (UINT)pixels.size(), (BYTE*)&pixels[0]));
 }
 
+std::string runFolderDialog(const std::string& title) {
+    Com<IFileOpenDialog> dlg;
+    Com<IShellItem> item;
+    FILEOPENDIALOGOPTIONS opts = 0;
+    PWSTR path = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg))) ||
+        FAILED(dlg->GetOptions(&opts)) ||
+        FAILED(dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR)) ||
+        FAILED(dlg->SetTitle(toWide(title).c_str())) || FAILED(dlg->Show(g_owner)) ||
+        FAILED(dlg->GetResult(&item)) || FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)))
+        return "";
+    std::string out = toUtf8(path);
+    CoTaskMemFree(path);
+    return out;
+}
+
 }  // namespace
 
 std::string exePath() {
@@ -268,6 +285,7 @@ void fillPlatform(Platform& p) {
         std::string spec = dot == std::string::npos ? "*.*" : "*" + name.substr(dot);
         return runDialog(true, title, spec, name);
     };
+    p.pickFolder = runFolderDialog;
     p.decodeImage = decodeImage;
     p.restart = [](const std::string& exe) {
         return startAgain(exe);

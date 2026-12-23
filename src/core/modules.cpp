@@ -746,8 +746,13 @@ Json Modules::voice(const std::string& gid, const std::string& uid, const std::s
 }
 
 // Many people at once
+bool Modules::on(const std::string& gid, const std::string& id) const {
+    return cfg(gid, id)["enabled"].asBool() && (!premium::needs(id) || e_.premium());
+}
+
 Json Modules::massBan(const std::string& gid, const std::string& text, const std::string& reasonIn, int days,
                       const std::string& by, const Json& actor) {
+    e_.needPremium("bulk");
     std::vector<std::string> ids;
     std::set<std::string> seen;
     std::string cur, reason = reasonIn.empty() ? "mass ban" : reasonIn;
@@ -850,6 +855,7 @@ Json Modules::recentJoins(const std::string& gid, long long minutes, long long m
 
 Json Modules::cleanJoins(const std::string& gid, long long minutes, long long maxAge,
                          const std::string& action, const std::string& reason, const std::string& by) {
+    e_.needPremium("bulk");
     if (action != "kick" && action != "ban")
         throw UserError("Pick kick or ban.");
     Json rows = recentJoins(gid, minutes, maxAge)["rows"];
@@ -907,6 +913,7 @@ static std::vector<std::pair<std::string, long long>> topOf(const Counts& m, siz
 }
 
 Json Modules::insights(const std::string& gid, long long days) const {
+    e_.needPremium("insights");
     std::string since = isoUtc(nowSec() - (double)days * 86400.0);
     CaseQuery q;
     q.limit = 5000;

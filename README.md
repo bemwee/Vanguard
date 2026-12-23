@@ -5,7 +5,7 @@
 **A native Windows program to run, moderate and protect your Discord server.**
 Restore a server into a new one, moderate with one click or a slash command, and run your own bot. No browser engine, no Python, no Node: one small program.
 
-[📦 Downloads](#-downloads) • [⚡ Highlights](#-highlights) • [🧩 Modules](#-modules) • [📋 Features](#-features) • [🔒 Privacy and security](#-privacy-and-security) • [❓ FAQ](#-faq) • [📜 Legal](#-legal)
+[📦 Downloads](#-downloads) • [⚡ Highlights](#-highlights) • [🧩 Modules](#-modules) • [⭐ Premium](#-premium) • [📋 Features](#-features) • [🔒 Privacy and security](#-privacy-and-security) • [❓ FAQ](#-faq) • [📜 Legal](#-legal)
 
 > [!WARNING]
 > Vanguard is unofficial and is not made or endorsed by Discord. Running a bot on Discord is only allowed as Discord's rules describe. Use it on servers you own or are allowed to moderate, and at your own risk. See the [Terms of Use](TERMS.md).
@@ -48,7 +48,9 @@ Compare the result with the checksum in the release notes.
 * 🤖 **Auto Moderation** for bad words, invites, links, scams, spam, mass mentions, caps, emoji and more. It also checks edited messages.
 * 🚨 **Anti-Raid and Anti-Nuke:** raid mode, lockdown that remembers (even after a restart), and a guard against rogue admins that takes their roles and puts deleted channels back, messages included.
 * 🎫 **Tickets, reports, suggestions, verify button, self-roles, event log** and a dozen more modules, each with its own page.
-* ⌨️ **49 slash commands** plus right-click commands, only shown to people allowed to use them.
+* ⌨️ **65 slash commands** plus right-click commands, only shown to people allowed to use them.
+* 🎵 **Music:** your own songs and internet radio in a voice channel, with a queue, `/play` that suggests titles while you type, and a player in the window.
+* 🎉 **Levels, giveaways, polls and voice rooms** that open when somebody needs one.
 * 🎥 **Streamer Mode:** press *Go live* and your server gets a card with your stream's picture and a Watch button. All your links fit in one card too.
 * 🔄 **Restore a server** into a new one: channels, roles, members who verified, and saved copies.
 * 🔒 **Private:** no telemetry, no accounts, no server of ours. Your token stays on your PC, encrypted with your Windows account.
@@ -57,7 +59,7 @@ Compare the result with the checksum in the release notes.
 
 ## 🧩 Modules
 
-Every module is **off until you switch it on**, has its own page, and can be set up without typing a command.
+Every module is **off until you switch it on**, has its own page, and can be set up without typing a command. Modules marked ⭐ need [Premium](#-premium); everything else is free.
 
 | Module | What it does |
 | --- | --- |
@@ -66,15 +68,30 @@ Every module is **off until you switch it on**, has its own page, and can be set
 | **Looks** | 18 colour themes in three shapes (classic, round, square). The top bar and the icon follow the theme |
 | **Staff Levels** | each of your staff roles gets a level: helpers get the harmless commands, higher levels get kick, ban and the rest. Staff who type `!help` get a private list of their own commands |
 | **Event Log** | posts deleted and edited messages, joins, leaves, role, channel, ban and voice changes to a private channel |
-| **Bulk Actions** | ban a list of IDs, clean up everyone who joined in the last minutes, mute or move people in voice |
+| **Bulk Actions** ⭐ | ban a list of IDs, clean up everyone who joined in the last minutes, mute or move people in voice (the voice commands such as `/vmute` are free) |
 | **Tickets** | a button opens a private channel for the member and your staff; closing it saves a transcript |
 | **Reports and suggestions** | `/report`, right-click → *Report message*, `/suggest` with votes; your team gets a card with action buttons |
 | **Verify button, self-roles, keep roles** | a button to get in, buttons to pick roles, and roles that come back when someone rejoins. Roles with moderator powers are always refused |
 | **Auto replies and tags** | answer common questions; saved texts with `/tag` |
 | **Scheduled, sticky, auto clean-up** | repeated messages, a message that stays at the bottom, channels that empty themselves |
-| **Streamer Mode** | a live post for Twitch, YouTube, Kick, TikTok or any other link (`/live`, `/offline`), one card with all your links (`/links`), and single links as cards. It can also hide your keys and folders in the window while you stream |
+| **Streamer Mode** ⭐ | a live post for Twitch, YouTube, Kick, TikTok or any other link (`/live`, `/offline`), one card with all your links (`/links`), and single links as cards. Hiding your keys and folders in the window while you stream is free (Settings) |
+| **Music** ⭐ | plays songs from a folder on your PC and MP3 radio stations. `/play /queue /skip /pause /resume /stop /volume /loop /shuffle /leave`; you decide who may use them. YouTube and Spotify don't allow bots to play their music, so they are not supported |
+| **Levels** ⭐ | points for chatting, a leaderboard, `/rank`, and roles as a reward |
+| **Giveaways** ⭐ | `/giveaway` with a button to take part, fair draws and re-rolls |
+| **Polls** | `/poll` makes a real Discord poll |
+| **Voice Rooms** ⭐ | whoever joins the lobby gets a voice channel of their own; it disappears when it is empty |
 | **Name filter and watchlist** | fixes rude or "!!!" names; copies what a watched person writes to your team |
-| **Insights** | who on your team did how much, what happens most, who keeps coming up |
+| **Insights** ⭐ | who on your team did how much, what happens most, who keeps coming up |
+
+---
+
+## ⭐ Premium
+
+A Premium key switches on **Music, Levels, Giveaways, Voice Rooms, Streamer Mode, Bulk Actions and Insights**. You enter it once on the **License** page.
+
+**What protects your server stays free:** moderation, cases, Auto Moderation, Anti-Raid, Anti-Nuke with rebuild, Event Log, tickets, reports, staff levels, restore and polls.
+
+A key is a one-time purchase, not a subscription (see the [Terms](TERMS.md), section 5). When it runs out, the Premium modules stop and your settings are kept. A key can be made for one computer: the seller then asks for the ID on your License page, and the key works on that PC only.
 
 ---
 
@@ -110,9 +127,9 @@ Chat and embeds from the panel, Rich Presence for the bot, a bot profile editor 
 * **No AI.** Auto Moderation uses rules you set. No message goes to an AI service.
 * **No cloud storage, no uploads to us, no subscriptions.** Premium keys are paid: a one-time purchase from the seller, outside the program, with a 14-day refund (see the [Terms](TERMS.md), section 5).
 * **It does save data on your PC**, including messages from your server, so features like the event log work. You can delete it at any time.
-* **Only two outside companies are contacted:** Discord (to run the bot) and GitHub (for updates, News and the revocation list). Google is contacted only if you choose to sign in with it.
+* **Only two outside companies are contacted:** Discord (to run the bot) and GitHub (for updates, News and the revocation list). Google is contacted only if you choose to sign in with it, and a radio station only while you play it.
 * **Updates are signed.** A downloaded update is installed only if it carries the owner's Ed25519 signature.
-* **The computer ID** used for licences is an anonymous one-way hash and never leaves your PC.
+* **The computer ID** used for licences is an anonymous one-way hash. Vanguard never sends it anywhere; you only give it to the seller if you want a key made for your PC.
 
 Read the full [Privacy Policy](PRIVACY.md). Found a security problem? Report it privately, see [SECURITY.md](SECURITY.md).
 
@@ -134,6 +151,12 @@ Check the bot's permissions and that its role is higher than the people or roles
 
 **Windows says "protected your PC".**
 The program isn't code-signed. Compare the checksum with the one in the release notes, then use **More info → Run anyway**.
+
+**The bot joins the voice channel but I hear nothing.**
+Somebody has to be in the channel: the music waits while nobody listens. If it can't connect at all, a firewall may be blocking UDP for Vanguard. Stage channels are not supported.
+
+**Which songs can I play?**
+The files in the folder you choose (mp3, wav, flac, m4a, wma and whatever else your Windows can play) and MP3 radio stations. Only play music you have the right to play in your server.
 
 **Does it run on Linux or macOS?**
 No. Vanguard is Windows-only.

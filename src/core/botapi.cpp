@@ -190,7 +190,7 @@ Json a_guildInfo(Engine& e, const Json& p) {
         if (t == 4)
             cats.push(jobj({{"id", c["id"].text()}, {"name", c["name"].asStr()}}));
         else if (t == 2 || t == 13)
-            voice.push(jobj({{"id", c["id"].text()}, {"name", c["name"].asStr()}}));
+            voice.push(jobj({{"id", c["id"].text()}, {"name", c["name"].asStr()}, {"stage", t == 13}}));
     }
     for (const Json& c : e.cache.textChannels(gid))
         text.push(jobj({{"id", c["id"].text()},
@@ -201,8 +201,10 @@ Json a_guildInfo(Engine& e, const Json& p) {
               [](const Json& a, const Json& b) { return a["position"].asInt() > b["position"].asInt(); });
     for (const Json& r : rs)
         if (r["id"].text() != gid)
-            roles.push(jobj(
-                {{"id", r["id"].text()}, {"name", r["name"].asStr()}, {"managed", r["managed"].asBool()}}));
+            roles.push(jobj({{"id", r["id"].text()},
+                             {"name", r["name"].asStr()},
+                             {"managed", r["managed"].asBool()},
+                             {"color", r["color"].asInt()}}));
     return jobj({{"id", gid},
                  {"name", name},
                  {"members", members},
@@ -212,6 +214,34 @@ Json a_guildInfo(Engine& e, const Json& p) {
                  {"voice", voice},
                  {"raid", e.raid.state(gid)},
                  {"automod", automodNormalize(e.store.getGs(gid, "automod"))["enabled"].asBool()}});
+}
+
+/// "<@&123> hi <@45>" the way Discord shows it: "@Staff hi @alice"
+std::string readable(Engine& e, const std::string& gid, const std::string& s) {
+    std::string out;
+    for (size_t i = 0; i < s.size();) {
+        size_t end = s[i] == '<' ? s.find('>', i) : std::string::npos;
+        if (end != std::string::npos) {
+            std::string in = s.substr(i + 1, end - i - 1), name;
+            if (startsWith(in, "@&") && allDigits(in.substr(2)))
+                name = "@" + e.cache.role(gid, in.substr(2))["name"].asStr();
+            else if (startsWith(in, "#") && allDigits(in.substr(1)))
+                name = "#" + e.cache.channel(gid, in.substr(1))["name"].asStr();
+            else if (startsWith(in, "@")) {
+                std::string id = in.substr(startsWith(in, "@!") ? 2 : 1);
+                Json m = allDigits(id) ? e.cache.member(gid, id) : Json();
+                if (m.isObj())
+                    name = "@" + Moderator::name(m["user"]);
+            }
+            if (name.size() > 1) {
+                out += name;
+                i = end + 1;
+                continue;
+            }
+        }
+        out += s[i++];
+    }
+    return out;
 }
 
 // Moderation feed
@@ -224,7 +254,10 @@ Json a_feed(Engine& e, const Json& p) {
     q.mediaOnly = truthy(p["media"]);
     q.hideBots = truthy(p["hideBots"]);
     q.limit = (size_t)INT(p["limit"], 300, 1, 2000);
-    return jobj({{"rows", arrayOf(e.store.messages(gid, q))},
+    Json rows = arrayOf(e.store.messages(gid, q));
+    for (Json& r : rows.arrMut())
+        r["content"] = readable(e, gid, r["content"].asStr());
+    return jobj({{"rows", rows},
                  {"total", (long long)e.store.messageCount(gid)},
                  {"archive", e.getG("archive", true).asBool(true)}});
 }
@@ -282,8 +315,31 @@ Json a_act(Engine& e, const Json& p) {
         return M.unban(a);
     if (kind == "nick")
         return M.nick(a, STR(p["nick"], 32));
-    if (kind == "role")
-        return M.role(a, STR(p["role"], 100), !(p["add"].isBool() && !p["add"].asBool()));
+    if (kind == "role") {
+        bool add = !(p["add"].isBool() && !p["add"].asBool());
+        if (!p["roles"].isArr())
+            return M.role(a, STR(p["role"], 100), add);
+        if (!p["roles"].size())
+            throw UserError("Pick a role first.");
+        // one that can't be given doesn't stop the others
+        std::vector<std::string> done, bad;
+        Json last;
+        for (const Json& r : p["roles"].arr())
+            try {
+                last = M.role(a, STR(r, 100), add);
+                done.push_back(last["role"].asStr());
+            } catch (const Cancelled&) {
+                throw;
+            } catch (const std::exception& x) {
+                bad.push_back(e.cache.role(gid, r.text())["name"].asStr() + ": " + x.what());
+            }
+        if (done.empty())
+            throw UserError(join(bad, "\n"));
+        last["text"] = std::string(add ? "Gave " : "Took ") + join(done, ", ") + (add ? " to " : " from ") +
+                       last["user_name"].asStr() + "." +
+                       (bad.empty() ? "" : " Didn't work - " + join(bad, "; "));
+        return last;
+    }
     if (kind == "note") {
         Resolved r = M.resolve(gid, uid);
         return M.addNote(gid, uid, Moderator::name(r.user), STR(p["note"], 1000), BY);
@@ -523,7 +579,7 @@ Json a_setButtons(Engine& e, const Json& p) {
     Json cur = e.store.getGs(gid, "buttons");
     if (!cur.isObj())
         cur = Json::object();
-    cur["roles"] = STR(p["roles"], 500);
+    cur["roles"] = STR(p["roles"], 4000);
     e.store.setGs(gid, "buttons", cur);
     return true;
 }
@@ -618,6 +674,7 @@ Json a_chatHistory(Engine& e, const Json& p) {
         Json m = msgs[i];
         m["guild_id"] = gid;
         Json r = e.serialize(m);
+        r["content"] = readable(e, gid, r["content"].asStr());
         r["deleted"] = false;
         r["edited"] = !m["edited_timestamp"].isNull();
         rows.push(r);
@@ -628,19 +685,47 @@ Json a_chatHistory(Engine& e, const Json& p) {
          {"rows", rows}});
 }
 
+/// the picked roles as "<@&1> <@&2>"
+std::string rolePings(Engine& e, const std::string& gid, const Json& roles) {
+    std::string out;
+    for (const Json& r : roles.arr())
+        if (r.text() != gid && e.cache.role(gid, r.text()).isObj())
+            out += (out.empty() ? "<@&" : " <@&") + r.text() + ">";
+    return out;
+}
+
 Json a_chatSend(Engine& e, const Json& p) {
     std::string gid = gOf(e, p);
     Json ch = textChannel(e, gid, p["channelId"]);
-    std::string text = STR(p["text"], 2000);
+    std::string text = STR(p["text"], 2000), pings = rolePings(e, gid, p["roles"]);
+    if (!pings.empty())
+        text = trim(text).empty() ? pings : pings + "\n" + text;
     if (trim(text).empty())
         throw UserError("Type a message first.");
+    // Discord counts letters, not bytes
+    if (std::count_if(text.begin(), text.end(), [](char c) { return (c & 0xC0) != 0x80; }) > 2000)
+        throw UserError(
+            "With that many roles the message is too long for Discord. Pick fewer or write less.");
     Json parse = jarr({"users", "roles"});
     if (truthy(p["pingEveryone"]))
         parse.push("everyone");
     Json m = e.rest.send(ch["id"].text(),
                          jobj({{"content", text}, {"allowed_mentions", jobj({{"parse", parse}})}}));
-    e.logAction(BY, gid, "CHAT #" + ch["name"].asStr() + ": " + cut(text, 80));
-    return jobj({{"ok", true}, {"id", m["id"].text()}});
+    e.logAction(BY, gid, "CHAT #" + ch["name"].asStr() + ": " + cut(readable(e, gid, text), 80));
+    // without that permission Discord shows the role but pings nobody
+    std::vector<std::string> quiet;
+    Json me = e.cache.member(gid, e.cache.me()["id"].text());
+    if (me.isObj() && !hasPerm(e.cache.perms(gid, me, ch["id"].text()), P::MENTION_EVERYONE))
+        for (const Json& r : p["roles"].arr()) {
+            Json role = e.cache.role(gid, r.text());
+            if (role.isObj() && !role["mentionable"].asBool())
+                quiet.push_back(role["name"].asStr());
+        }
+    return jobj({{"ok", true},
+                 {"id", m["id"].text()},
+                 {"quiet", quiet.empty() ? ""
+                                         : "Sent, but nobody was pinged for " + join(quiet, ", ") +
+                                               ". The bot needs the 'Mention everyone' permission."}});
 }
 
 Json a_chatEmbed(Engine& e, const Json& p) {
@@ -667,8 +752,9 @@ Json a_chatEmbed(Engine& e, const Json& p) {
     if (!desc.empty())
         emb["description"] = desc;
     emb["color"] = color;
-    e.rest.send(ch["id"].text(),
-                jobj({{"embeds", jarr({emb})}, {"allowed_mentions", jobj({{"parse", Json::array()}})}}));
+    e.rest.send(ch["id"].text(), jobj({{"content", clip(rolePings(e, gid, p["roles"]), 2000)},
+                                       {"embeds", jarr({emb})},
+                                       {"allowed_mentions", jobj({{"parse", jarr({"roles"})}})}}));
     e.logAction(BY, gid, "EMBED sent to #" + ch["name"].asStr());
     return ok("Embed sent to #" + ch["name"].asStr() + ".");
 }
@@ -1299,6 +1385,8 @@ Json a_moduleSet(Engine& e, const Json& p) {
             throw UserError(m.name + ": there is no role called \xE2\x80\x9C" + s + "\xE2\x80\x9D.");
     };
     if (c["enabled"].asBool()) {
+        if (premium::needs(m.id))
+            e.needPremium(m.id.c_str());
         for (const auto& f : m.fields)
             check(f, c[f.key]);
         for (const Json& x : c["items"].arr())
@@ -1426,6 +1514,88 @@ Json a_insights(Engine& e, const Json& p) {
     return e.modules.insights(GID(p["gid"]), INT(p["days"], 30, 1, 3650));
 }
 
+// Music
+Json a_music(Engine& e, const Json& p) {
+    return e.music.state(GID(p["gid"]));
+}
+
+Json a_musicLibrary(Engine& e, const Json& p) {
+    return e.music.library(STR(p["search"], 200));
+}
+
+Json a_musicPlay(Engine& e, const Json& p) {
+    std::string gid = gOf(e, p);
+    Track t = e.music.find(STR(p["id"], 200));
+    return ok(e.music.play(gid, IDV(p["channelId"], "voice channel"), {t}, truthy(p["next"])));
+}
+
+Json a_musicPlayAll(Engine& e, const Json& p) {
+    std::string gid = gOf(e, p);
+    return ok(e.music.playAll(gid, IDV(p["channelId"], "voice channel"), ""));
+}
+
+Json a_musicDo(Engine& e, const Json& p) {
+    return ok(e.music.control(GID(p["gid"]), STR(p["what"], 20), p["value"]));
+}
+
+Json a_musicFolder(Engine& e, const Json& p) {
+    e.music.setFolder(STR(p["path"], 1000));
+    return e.music.library("");
+}
+
+Json a_musicRescan(Engine& e, const Json&) {
+    e.music.rescan();
+    return e.music.library("");
+}
+
+Json a_musicStation(Engine& e, const Json& p) {
+    e.music.addStation(STR(p["name"], 200), STR(p["url"], 1000));
+    return ok("Station added.");
+}
+
+Json a_musicStationRemove(Engine& e, const Json& p) {
+    e.music.removeStation(STR(p["id"], 40));
+    return ok("Station removed.");
+}
+
+// Levels, giveaways, polls
+Json a_levels(Engine& e, const Json& p) {
+    return jobj({{"rows", e.community.leaderboard(GID(p["gid"]), 200)}});
+}
+
+Json a_levelsReset(Engine& e, const Json& p) {
+    std::string gid = GID(p["gid"]), uid = truthy(p["userId"]) ? IDV(p["userId"], "user") : "";
+    e.community.resetLevels(gid, uid);
+    e.logAction(BY, gid, uid.empty() ? "LEVELS reset for everybody" : "LEVELS reset for " + uid);
+    return ok(uid.empty() ? "Everybody starts again at level 0." : "Back to level 0.");
+}
+
+Json a_giveaways(Engine& e, const Json& p) {
+    return jobj({{"rows", e.community.giveaways(GID(p["gid"]))}});
+}
+
+Json a_giveawayStart(Engine& e, const Json& p) {
+    std::string gid = gOf(e, p), role = truthy(p["role"]) ? IDV(p["role"], "role") : "";
+    return ok(e.community.startGiveaway(gid, textChannel(e, gid, p["channelId"])["id"].text(),
+                                        STR(p["prize"], 400), mod::parseDuration(STR(p["duration"], 40), 'h'),
+                                        INT(p["winners"], 1, 1, 20), role, BY));
+}
+
+Json a_giveawayEnd(Engine& e, const Json& p) {
+    return ok(e.community.endGiveaway(gOf(e, p), "", IDV(p["id"], "giveaway"), BY));
+}
+
+Json a_giveawayReroll(Engine& e, const Json& p) {
+    return ok(e.community.reroll(gOf(e, p), "", IDV(p["id"], "giveaway"), BY));
+}
+
+Json a_poll(Engine& e, const Json& p) {
+    std::string gid = gOf(e, p);
+    return ok(e.community.poll(gid, textChannel(e, gid, p["channelId"])["id"].text(),
+                               STR(p["question"], 1000), STR(p["answers"], 2000), INT(p["hours"], 24, 1, 768),
+                               truthy(p["many"]), BY));
+}
+
 // Modules overview
 Json a_modules(Engine& e, const Json& p) {
     std::string gid = truthy(p["gid"]) ? GID(p["gid"]) : "";
@@ -1466,8 +1636,14 @@ Json a_modules(Engine& e, const Json& p) {
     }
     list.push(mk("bulk", "Bulk Actions", true, "ban a list of people, clean up after a raid, control voice"));
     list.push(mk("insights", "Insights", true, "who moderates how much, and who causes trouble"));
-    list.push(mk("music", "Music", false,
-                 "not included: Discord voice needs native libraries Vanguard does not ship"));
+    list.push(
+        mk("giveaways", "Giveaways & Polls", true, "started from their page, or with /giveaway and /poll"));
+    if (!e.premium())
+        for (Json& x : list.arrMut())
+            if (premium::needs(x["id"].asStr())) {
+                x["on"] = false;
+                x["locked"] = true;
+            }
     return jobj({{"online", on}, {"reduced", st["reduced"].asBool()}, {"list", list}});
 }
 
@@ -1543,6 +1719,22 @@ const std::map<std::string, Fn>& table() {
                                                 {"botRemove", a_botRemove},
                                                 {"botUse", a_botUse},
                                                 {"modules", a_modules},
+                                                {"music", a_music},
+                                                {"musicLibrary", a_musicLibrary},
+                                                {"musicPlay", a_musicPlay},
+                                                {"musicPlayAll", a_musicPlayAll},
+                                                {"musicDo", a_musicDo},
+                                                {"musicFolder", a_musicFolder},
+                                                {"musicRescan", a_musicRescan},
+                                                {"musicStation", a_musicStation},
+                                                {"musicStationRemove", a_musicStationRemove},
+                                                {"levels", a_levels},
+                                                {"levelsReset", a_levelsReset},
+                                                {"giveaways", a_giveaways},
+                                                {"giveawayStart", a_giveawayStart},
+                                                {"giveawayEnd", a_giveawayEnd},
+                                                {"giveawayReroll", a_giveawayReroll},
+                                                {"poll", a_poll},
                                                 {"moduleGet", a_moduleGet},
                                                 {"moduleSet", a_moduleSet},
                                                 {"modulePost", a_modulePost},

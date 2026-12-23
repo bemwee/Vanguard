@@ -12,7 +12,8 @@ namespace vg {
 
 class Engine;
 
-/// type: "switch" "num" "text" "area" "channel" "category" "role" "duration" "user", or "pick:one|two|three"
+/// type: "switch" "num" "text" "area" "channel" "voice" "category" "role" "duration" "user", or
+/// "pick:one|two|three"
 struct ModField {
     std::string key, type, label;
     Json def;
@@ -57,7 +58,8 @@ public:
     Json cfg(const std::string& gid, const std::string& id) const;
     void save(const std::string& gid, const std::string& id, const Json& cfg);
 
-    bool on(const std::string& gid, const std::string& id) const { return cfg(gid, id)["enabled"].asBool(); }
+    /// switched on, and allowed to run (some modules need Premium)
+    bool on(const std::string& gid, const std::string& id) const;
 
     // What happens in Discord (called by the engine; `d["_old"]` = what the cache knew before the event)
     void onEvent(const std::string& type, const Json& d);

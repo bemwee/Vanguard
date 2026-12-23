@@ -17,12 +17,14 @@ int needed(const std::string& command) {
         for (const char* c : {"warn", "warnings", "note", "notes", "userinfo", "case", "snipe", "stats"})
             m[c] = HELPER;
         // things that can be undone
-        for (const char* c : {"timeout", "untimeout", "clearwarns", "reason", "nick", "purge", "slowmode",
-                              "lock", "unlock", "say", "watch", "unwatch", "modstats", "vmute", "vunmute",
-                              "vdeafen", "vundeafen", "vkick", "vmove"})
+        for (const char* c :
+             {"timeout", "untimeout", "clearwarns", "reason", "nick",    "purge",    "slowmode",
+              "lock",    "unlock",    "say",        "watch",  "unwatch", "modstats", "vmute",
+              "vunmute", "vdeafen",   "vundeafen",  "vkick",  "vmove",   "poll"})
             m[c] = MODERATOR;
         // people lose their place in the server
-        for (const char* c : {"kick", "ban", "tempban", "softban", "unban", "raidmode", "live", "offline"})
+        for (const char* c : {"kick", "ban", "tempban", "softban", "unban", "raidmode", "live", "offline",
+                              "giveaway", "giveaway-end", "giveaway-reroll"})
             m[c] = SENIOR;
         // the whole server at once
         for (const char* c :

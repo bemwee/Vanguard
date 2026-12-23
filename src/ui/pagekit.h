@@ -19,6 +19,20 @@ inline std::string Plural(long long n, const char* one, const char* many = nullp
     return Commas(n) + " " + w;
 }
 
+/// a Premium page without a key: says what it is and where to enter one. True = that is all there is to show.
+inline bool Locked(App& a, const char* what) {
+    if (a.St()["license"]["premium"].asBool())
+        return false;
+    ui::Gap(14.f);
+    if (ui::CardBegin("pr.locked", (std::string(what) + " is part of Premium").c_str(),
+                      "Your settings are kept. It starts working as soon as you enter a key.")) {
+        if (ui::Btn("pr.key", "Enter a key", Icon::Key))
+            a.GoTo(Page::License);
+    }
+    ui::CardEnd();
+    return true;
+}
+
 inline long long Cnt(const Json& arr, size_t i) {
     return arr.at(i).asInt();
 }
@@ -274,7 +288,7 @@ inline bool DPick(Draft& d, const std::string& id, const std::string& path, cons
     return false;
 }
 
-/// "None" + the server's text channels / roles (from the bot's guildInfo)
+/// "None" + the server's text channels (from the bot's guildInfo)
 inline Choices ChannelChoices(const Json& info, const char* none = "None") {
     Choices c{{"", none}};
     for (const Json& x : info["text"].arr()) {
@@ -284,12 +298,47 @@ inline Choices ChannelChoices(const Json& info, const char* none = "None") {
     return c;
 }
 
-inline Choices RoleChoices(const Json& info, const char* none = "None") {
-    Choices c{{"", none}};
-    for (const Json& x : info["roles"].arr())
-        if (!x["managed"].asBool())
-            c.push_back({x["name"].asStr(), x["name"].asStr()});
-    return c;
+/// the server's roles for ui::MultiSelect. giveable = leave out bot and booster roles, nobody can hand those
+/// out
+inline std::vector<ui::Option> RoleOptions(const Json& info, bool giveable) {
+    std::vector<ui::Option> out;
+    for (const Json& x : info["roles"].arr()) {
+        if (giveable && x["managed"].asBool())
+            continue;
+        long long c = x["color"].asInt();
+        out.push_back({x["id"].asStr(), x["name"].asStr(),
+                       c ? IM_COL32((c >> 16) & 255, (c >> 8) & 255, c & 255, 255) : col::textMute});
+    }
+    return out;
+}
+
+/// many roles, saved as "id, id". Names from older versions are understood too.
+inline bool DRoles(Draft& d, const std::string& id, const std::string& path, const char* label,
+                   const Json& info, bool giveable, const char* none = "Click to pick roles...") {
+    std::vector<ui::Option> items = RoleOptions(info, giveable);
+    std::vector<std::string> picked;
+    std::string saved = trim(d.S(path));
+    auto add = [&](const std::string& word, bool keep) {
+        for (const ui::Option& o : items)
+            if (o.id == word || lower(o.name) == lower(word)) {
+                picked.push_back(o.id);
+                return true;
+            }
+        if (keep) {
+            items.push_back({word, word + "  (not in this server)", col::warn});
+            picked.push_back(word);
+        }
+        return false;
+    };
+    // a role's name can have a comma in it
+    if (!saved.empty() && !add(saved, false))
+        for (const std::string& part : split(saved, ','))
+            if (!trim(part).empty())
+                add(trim(part), true);
+    if (!ui::MultiSelect((id + "." + path).c_str(), label, picked, items, none))
+        return false;
+    d.At(path) = join(picked, ", ");
+    return true;
 }
 
 /// what the bot can be "doing" in its status

@@ -1,6 +1,8 @@
 // fake_discord.h - an in-memory Discord for tests. Implements Net: REST routes + a scriptable gateway.
 #pragma once
 #include <deque>
+#include <functional>
+#include <memory>
 #include <mutex>
 #include <map>
 #include <set>
@@ -10,6 +12,8 @@
 
 namespace fake {
 using namespace vg;
+
+class Voice;
 
 struct Guild {
     std::string id, name, owner;
@@ -86,6 +90,12 @@ public:
     // messages the bot sent to the gateway
     std::vector<std::string> gwIn;
     int gwCloseAfter = -1;
+    // the bot may join voice channels when there is a server for them (see fake_voice.h)
+    Voice* voice = nullptr;
+    // how often the bot joined or left
+    int voiceJoins = 0, voiceLeaves = 0;
+    // answers for internet radio
+    std::function<std::unique_ptr<HttpStream>(const std::string& url, std::string& err)> radio;
 
     struct WsState {
         bool closed = false;
@@ -191,7 +201,16 @@ public:
     HttpResponse http(const HttpRequest& req) override;
     std::unique_ptr<WebSocket> openSocket(const std::string& url, std::string& err) override;
 
+    std::unique_ptr<UdpSocket> openUdp(const std::string& host, int port, std::string& err) override;
+    std::unique_ptr<HttpStream> openStream(const std::string& url, const Headers& h,
+                                           std::string& err) override;
+
+    /// somebody joins, moves or leaves ("") a voice channel
+    void voiceState(const std::string& uid, const std::string& channelId);
+
     // -- helpers used by the gateway fake
+    void onGateway(const Json& m);
+
     void deliver(const std::string& op) {
         std::lock_guard<std::recursive_mutex> l(mu);
         gwOut.push_back(op);

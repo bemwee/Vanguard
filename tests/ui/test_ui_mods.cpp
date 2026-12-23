@@ -73,7 +73,10 @@ TEST(ui_mods_every_module_card_has_its_controls) {
         {Page::Schedule, {"schedule", "sticky", "autoclean"}},
         {Page::Names, {"names", "watch"}},
         {Page::Streamer, {"streamer"}},
-        {Page::Staff, {"staff"}}};
+        {Page::Staff, {"staff"}},
+        {Page::Music, {"music"}},
+        {Page::Levels, {"levels"}},
+        {Page::Rooms, {"rooms"}}};
     size_t n = 0;
     for (const auto& p : pages) {
         u.go(p.first);
@@ -293,6 +296,7 @@ TEST(ui_mods_every_channel_can_be_picked_at_any_height) {
         u.W = 900.f;
         seedModGuild(u.r.d);
         manyChannels(u, 60);
+        u.r.call("app.activate", jobj({{"key", license::makeKey(orig::kSeed, 1, 0, 0, 7, 0)}}));
         u.r.cfg.secretSet("bot_token", u.r.d.botToken);
         u.r.call("app.connect");
         u.settle();
@@ -437,6 +441,13 @@ TEST(ui_mods_staff_levels_page) {
     u.click("mo.staff.save");
     u.idle();
     CHECK(u.seen("add at least one"));
+    // several roles at once, each gets an entry
+    u.click("mo.staff.roles");
+    u.click("mo.staff.roles.all");
+    CHECK(u.has("mo.staff.items.2.role"));
+    u.click("mo.staff.roles.none");
+    CHECK(!u.has("mo.staff.items.0.role"));
+    u.key(ImGuiKey_Escape);
     u.click("mo.staff.add");
     choose(u, "mo.staff.items.0.role", "Mod");
     u.type("mo.staff.items.0.also", "purge");
@@ -501,4 +512,43 @@ TEST(ui_nothing_is_cut_off_in_a_small_window_restore) {
         u.go((Page)i);
         checkCut(u, PageKey((Page)i));
     }
+}
+
+TEST(ui_premium_pages_say_so_and_open_with_a_key) {
+    Ui u(false);
+    u.modServer(false);
+    for (Page p : {Page::Music, Page::Levels, Page::Rooms, Page::Streamer, Page::Bulk, Page::Insights,
+                   Page::Giveaways}) {
+        u.go(p);
+        u.idle();
+        CHECK(u.seen("is part of Premium"));
+        CHECK(u.has("pr.key"));
+        CHECK(u.dups.empty());
+    }
+    // polls are free
+    CHECK(u.has("gw.ask"));
+    CHECK(!u.has("gw.start"));
+    for (Page p : {Page::AntiNuke, Page::AutoMod, Page::AntiRaid, Page::Tickets}) {
+        u.go(p);
+        u.idle();
+        CHECK(!u.seen("is part of Premium"));
+    }
+    u.go(Page::Modules);
+    u.idle();
+    CHECK(u.seen("Premium"));
+    CHECK(!u.seen("Not available"));
+    u.go(Page::Music);
+    u.idle();
+    u.click("pr.key");
+    u.idle();
+    CHECK(u.page() == Page::License);
+    CHECK(u.seen("What Premium adds"));
+    u.type("lic.key", license::makeKey(orig::kSeed, 1, 0, 0, 77, 0));
+    u.click("lic.activate");
+    u.idle();
+    u.idle();
+    u.go(Page::Music);
+    u.idle();
+    CHECK(!u.seen("is part of Premium"));
+    CHECK(u.has("mu.folder"));
 }

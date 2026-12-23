@@ -71,6 +71,17 @@ bool InputMulti(const char* id, const char* label, std::string& v, float height 
 bool Num(const char* id, const char* label, double& v, double lo, double hi, float width = 110.f);
 bool Select(const char* id, const char* label, int& index, const std::vector<std::string>& items,
             float width = 0.f);
+
+struct Option {
+    std::string id, name;
+    // the dot in front of it
+    ImU32 colour = 0;
+};
+
+/// a list you tick as many things in as you like; it stays open until you click somewhere else.
+/// `picked` holds the ids. Registers "id:name", "id.all", "id.none" and "id.find".
+bool MultiSelect(const char* id, const char* label, std::vector<std::string>& picked,
+                 const std::vector<Option>& items, const char* none = "Click to pick...", float width = 0.f);
 /// a row of tabs / filter chips. Registers "id#i" and "id:label". Returns true when another one was picked.
 bool Seg(const char* id, int& index, const std::vector<std::string>& labels);
 /// a thin progress bar (frac 0..1, or < 0 for "working, unknown")

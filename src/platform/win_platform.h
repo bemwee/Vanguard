@@ -14,7 +14,7 @@ std::string exePath();
 /// secrets in the settings file are encrypted with the Windows account (DPAPI): only this person on this PC
 /// can read them
 void installSecretBackend();
-/// fills the hooks (openUrl, openPath, pickFile, saveFile, restart) and the exe location
+/// fills the hooks (openUrl, openPath, pickFile, saveFile, pickFolder, restart) and the exe location
 void fillPlatform(Platform& p);
 /// the window the file dialogs belong to (null = none yet)
 void setDialogOwner(void* hwnd);

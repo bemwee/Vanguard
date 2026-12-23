@@ -136,6 +136,24 @@ void DrawIcon(ImDrawList* dl, Icon ic, ImVec2 c, float size, ImU32 col, float th
             dl->PathLineTo(P(-0.55f, 0.8f));
             dl->PathStroke(col, ImDrawFlags_Closed, th);
             break;
+        case Icon::Note:
+            dot(-0.45f, 0.6f, 0.28f);
+            dot(0.55f, 0.4f, 0.28f);
+            line(-0.2f, 0.6f, -0.2f, -0.65f);
+            line(0.8f, 0.4f, 0.8f, -0.85f);
+            line(-0.2f, -0.65f, 0.8f, -0.85f);
+            break;
+        case Icon::Pause:
+            line(-0.35f, -0.7f, -0.35f, 0.7f);
+            line(0.35f, -0.7f, 0.35f, 0.7f);
+            break;
+        case Icon::Skip:
+            dl->PathLineTo(P(-0.65f, -0.7f));
+            dl->PathLineTo(P(0.4f, 0.f));
+            dl->PathLineTo(P(-0.65f, 0.7f));
+            dl->PathStroke(col, ImDrawFlags_Closed, th);
+            line(0.7f, -0.7f, 0.7f, 0.7f);
+            break;
         case Icon::Info:
             circ(0, 0, 0.85f);
             line(0, -0.05f, 0, 0.45f);

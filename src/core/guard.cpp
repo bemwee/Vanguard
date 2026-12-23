@@ -226,6 +226,8 @@ void Guard::onEvent(const std::string& t, const Json& d) {
         compare(gid);
         return;
     }
+    if (startsWith(t, "CHANNEL_") && e_.community.isRoom(d["id"].text()))
+        return;
     std::lock_guard<std::mutex> l(mu_);
     Server& s = server(gid);
     if (t == "CHANNEL_DELETE")

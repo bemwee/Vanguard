@@ -61,6 +61,8 @@ struct KeySpec {
     int role = 0;
     double days = 7;
     int count = 1;
+    // only for this computer ("" = any). The time then starts now, not at the first use.
+    std::string machine;
 };
 
 struct ExeInfo {

@@ -71,8 +71,19 @@ std::string randomHex(size_t nBytes);
 // Time
 // seconds since 1970 (fractions)
 double nowSec();
+// "Sun, 06 Nov 1994 08:49:37 GMT" -> unix seconds, 0 when it isn't one
+double httpDate(const std::string& s);
 long long nowMs();
 void sleepMs(long long ms);
+
+/// while one of these lives, short sleeps are exact to a millisecond (Windows rounds them to 16 otherwise)
+struct ExactSleep {
+    ExactSleep();
+    ~ExactSleep();
+    ExactSleep(const ExactSleep&) = delete;
+    ExactSleep& operator=(const ExactSleep&) = delete;
+};
+
 // 20260131_235959 (local)
 std::string stampNow();
 std::string stampOf(double sec);
@@ -103,6 +114,9 @@ bool removeFile(const std::string& path);
 bool renameFile(const std::string& from, const std::string& to);
 // file names (not paths), sorted
 std::vector<std::string> listFiles(const std::string& dir);
+/// full paths of everything below this folder with one of these endings (".mp3"), at most `max`, sorted
+std::vector<std::string> findFiles(const std::string& dir, const std::vector<std::string>& endings,
+                                   size_t max);
 std::string pathJoin(const std::string& a, const std::string& b);
 std::string baseName(const std::string& path);
 std::string dirName(const std::string& path);

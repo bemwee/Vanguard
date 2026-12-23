@@ -25,6 +25,10 @@ static GuildCache makeGuild(const Json& d) {
     for (const auto& m : d["members"].arr())
         if (m["user"].isObj())
             g.members[m["user"]["id"].text()] = m;
+    g.voiceKnown = d["voice_states"].isArr();
+    for (const auto& v : d["voice_states"].arr())
+        if (!v["channel_id"].text().empty())
+            g.voice[v["user_id"].text()] = v["channel_id"].text();
     return g;
 }
 
@@ -47,7 +51,14 @@ std::string Cache::apply(const std::string& t, const Json& d) {
         return "";
     }
     if (t == "GUILD_CREATE") {
-        guilds_[d["id"].text()] = makeGuild(d);
+        GuildCache g = makeGuild(d);
+        // a server read over REST doesn't say who is in voice
+        if (auto* old = G(g.id))
+            if (!g.voiceKnown) {
+                g.voice = old->voice;
+                g.voiceKnown = old->voiceKnown;
+            }
+        guilds_[g.id] = g;
         return d["id"].text();
     }
     if (t == "GUILD_MEMBERS_CHUNK") {
@@ -135,11 +146,51 @@ std::string Cache::apply(const std::string& t, const Json& d) {
         if (auto* g = G(d["guild_id"].text()))
             if (d["user"].isObj()) {
                 g->members.erase(d["user"]["id"].text());
+                g->voice.erase(d["user"]["id"].text());
                 g->memberCount = std::max(0LL, g->memberCount - 1);
             }
         return d["guild_id"].text();
     }
+    if (t == "VOICE_STATE_UPDATE") {
+        if (auto* g = G(d["guild_id"].text())) {
+            std::string uid = d["user_id"].text(), cid = d["channel_id"].text();
+            if (cid.empty())
+                g->voice.erase(uid);
+            else
+                g->voice[uid] = cid;
+            // people the bot hasn't met yet
+            if (d["member"]["user"].isObj() && !g->members.count(uid))
+                g->members[uid] = d["member"];
+        }
+        return d["guild_id"].text();
+    }
     return "";
+}
+
+std::string Cache::voiceChannel(const std::string& gid, const std::string& uid) const {
+    std::lock_guard<std::mutex> l(mu_);
+    auto g = guilds_.find(gid);
+    if (g == guilds_.end())
+        return "";
+    auto v = g->second.voice.find(uid);
+    return v == g->second.voice.end() ? "" : v->second;
+}
+
+bool Cache::knowsVoice(const std::string& gid) const {
+    std::lock_guard<std::mutex> l(mu_);
+    auto g = guilds_.find(gid);
+    return g != guilds_.end() && g->second.voiceKnown;
+}
+
+std::vector<std::string> Cache::inVoice(const std::string& gid, const std::string& cid) const {
+    std::lock_guard<std::mutex> l(mu_);
+    std::vector<std::string> out;
+    auto g = guilds_.find(gid);
+    if (g != guilds_.end())
+        for (const auto& kv : g->second.voice)
+            if (kv.second == cid)
+                out.push_back(kv.first);
+    return out;
 }
 
 bool Cache::hasGuild(const std::string& gid) const {

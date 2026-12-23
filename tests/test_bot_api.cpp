@@ -353,7 +353,7 @@ TEST(botapi_slash_command_actions) {
     Rig r;
     Engine& e = r.E();
     Json list = call(r, "commandList");
-    CHECK_EQ(list.size(), (size_t)49);
+    CHECK_EQ(list.size(), (size_t)65);
     bool warn = false;
     for (const Json& c : list.arr())
         if (c["name"].asStr() == "warn") {
@@ -364,8 +364,8 @@ TEST(botapi_slash_command_actions) {
     CHECK(warn);
     Json res = call(r, "registerCommands");
     CHECK(res["ok"].asBool());
-    CHECK_EQ(res["count"].asInt(), 49LL);
-    CHECK_EQ(r.d.commandsRegistered.size(), (size_t)51);
+    CHECK_EQ(res["count"].asInt(), 65LL);
+    CHECK_EQ(r.d.commandsRegistered.size(), (size_t)67);
     CHECK_EQ(e.cache.appId(), "111222333444555666");
     // pressing the button always sends
     CHECK(call(r, "registerCommands")["ok"].asBool());
@@ -708,7 +708,7 @@ TEST(botapi_modules_overview) {
     Rig r;
     Json m = call(r, "modules", Json::object());
     CHECK(!m["online"].asBool());
-    CHECK_EQ(m["list"].size(), (size_t)29);
+    CHECK_EQ(m["list"].size(), (size_t)32);
     std::map<std::string, Json> by;
     for (const Json& x : m["list"].arr())
         by[x["id"].asStr()] = x;
@@ -737,4 +737,37 @@ TEST(botapi_modules_overview) {
     CHECK(by["slash"]["on"].asBool());
     CHECK_EQ(by["slash"]["note"].asStr(), "registered");
     CHECK(contains(fail(r, "modules", jobj({{"gid", "xx"}})), "Pick a server"));
+}
+
+TEST(api_many_roles_at_once) {
+    Rig r;
+    r.ready();
+    Json p =
+        jobj({{"gid", "1"}, {"channelId", "100"}, {"text", "hi"}, {"roles", jarr({"50", "70", "1", "404"})}});
+    call(r, "chatSend", p);
+    // @everyone and roles that are gone are left out
+    CHECK_EQ(r.sentTo("100").back()["content"].asStr(), "<@&50> <@&70>\nhi");
+    call(r, "chatEmbed", jobj({{"gid", "1"}, {"channelId", "100"}, {"title", "t"}, {"roles", jarr({"70"})}}));
+    CHECK_EQ(r.sentTo("100").back()["content"].asStr(), "<@&70>");
+    Json rows = call(r, "chatHistory", jobj({{"gid", "1"}, {"channelId", "100"}}))["rows"];
+    CHECK_EQ(rows.at(0)["content"].asStr(), "@Mod @Member\nhi");
+    // giving: Boss is above the bot, the others still arrive
+    Json a =
+        jobj({{"gid", "1"}, {"uid", "22"}, {"kind", "role"}, {"roles", jarr({"50", "80"})}, {"add", true}});
+    std::string said = call(r, "act", a)["text"].asStr();
+    CHECK(contains(said, "Gave Mod"));
+    CHECK(contains(said, "Boss"));
+    CHECK_EQ(r.member("22")["roles"].size(), (size_t)2);
+    // joining gives every role on the list; Auto Moderation skips by id
+    r.setModcfg(jobj({{"autorole", jobj({{"enabled", true}, {"role", "70, 50"}})}}));
+    r.d.addMember("1", "31", "fresh");
+    Json m = r.member("31");
+    m["guild_id"] = "1";
+    r.E().dispatch("GUILD_MEMBER_ADD", m);
+    CHECK_EQ(r.member("31")["roles"].size(), (size_t)2);
+    r.setAutomod(jobj({{"badwords", "darn"}, {"exempt_roles", "80, 70"}}));
+    Json bad = r.post("21", "darn");
+    size_t before = r.historySize("100");
+    r.E().dispatch("MESSAGE_CREATE", bad);
+    CHECK_EQ(r.historySize("100"), before);
 }

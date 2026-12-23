@@ -45,7 +45,10 @@ enum class Icon {
     Ban,
     Square,
     Play,
-    Info
+    Info,
+    Note,
+    Pause,
+    Skip
 };
 
 // `c` is the centre, `size` the icon's box size in pixels.

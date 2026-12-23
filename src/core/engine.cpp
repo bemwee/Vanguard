@@ -30,8 +30,10 @@ Engine::Engine(Net* n, Config* c, const std::string& h, const EngineOptions& o)
       automod(*this),
       raid(*this),
       modules(*this),
+      community(*this),
       guard(*this),
-      presence(o.presenceFactory) {
+      presence(o.presenceFactory),
+      music(*this) {
     startedAt = nowSec();
 }
 
@@ -192,6 +194,11 @@ std::string Engine::gatewayState() const {
     return gateway_ ? gateway_->state() : "offline";
 }
 
+bool Engine::joinVoice(const std::string& gid, const std::string& cid) {
+    std::lock_guard<std::mutex> l(gwMu_);
+    return gateway_ && gateway_->joinVoice(gid, cid);
+}
+
 bool Engine::gatewayWanted() const {
     std::lock_guard<std::mutex> l(gwMu_);
     return gateway_ && gateway_->wantOpen();
@@ -309,6 +316,7 @@ std::vector<Json> Engine::restGuilds(bool force) {
 }
 
 Json Engine::stop() {
+    music.stopAll();
     stopGateway();
     {
         std::lock_guard<std::mutex> l(qmu_);
@@ -322,6 +330,7 @@ Json Engine::stop() {
 }
 
 void Engine::shutdown() {
+    music.stopAll();
     stopGateway();
     guard.stop();
     stopThreads();
@@ -330,6 +339,7 @@ void Engine::shutdown() {
         inflightCv_.wait_for(l, std::chrono::seconds(5), [this] { return inflight_ == 0; });
     }
     presence.stop();
+    community.save();
     store.flush();
 }
 
@@ -478,6 +488,10 @@ void Engine::tick() {
         raid.tick();
         automod.tick();
         modules.tick();
+        community.tick();
+        // the key ran out in the middle of a song
+        if (!premium())
+            music.stopAll();
         guard.tick();
         for (const Json& c : store.dueCases()) {
             std::string gid = c["guild_id"].text();
@@ -578,6 +592,8 @@ void Engine::handle(const std::string& t, const Json& d, const std::string& gid)
         if (t != "INTERACTION_CREATE" && t != "MESSAGE_CREATE" && t != "MESSAGE_UPDATE") {
             guard.onEvent(t, d);
             modules.onEvent(t, d);
+            community.onEvent(t, d);
+            music.onEvent(t, d);
         }
     } catch (const Cancelled&) {
         throw;
@@ -678,8 +694,10 @@ void Engine::onMessage(const Json& m) {
     ev["deleted"] = false;
     ev["edited"] = false;
     emit("message", ev);
-    if (!automod.check(m))
+    if (!automod.check(m)) {
         modules.onMessage(m);
+        community.onMessage(m);
+    }
 }
 
 void Engine::onUpdate(const Json& m) {

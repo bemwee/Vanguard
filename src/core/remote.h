@@ -30,6 +30,8 @@ public:
     int timeoutMs = 12000;
     // false when the last fetch could not reach GitHub at all
     bool reachable = true;
+    // when the server answered, by its own clock (0 = unknown)
+    double serverTime = 0;
     // verified messages [{id,title,body,kind,time}], newest first
     std::vector<Json> news();
     // verified {"machines":[...],"keys":[...],"message":"..."} or null

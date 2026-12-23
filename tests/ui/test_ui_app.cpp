@@ -3,6 +3,8 @@
 #include <fstream>
 #include "../t.h"
 #include "uirig.h"
+#include "../../src/ui/whatsnew.h"
+#include "../../src/core/version.h"
 using namespace uirig;
 using orig::kPub;
 using orig::kSeed;
@@ -213,7 +215,7 @@ TEST(ui_updates_check_install_restart) {
     }
     u.go(Page::Updates);
     u.idle();
-    CHECK(u.seen("12.2.1"));
+    CHECK(u.seen("12.2.3"));
     u.click("up.check");
     u.idle();
     u.idle();
@@ -434,6 +436,22 @@ TEST(ui_owner_keys_tab_makes_signed_keys) {
     u.idle();
     u.idle();
     CHECK_EQ(u.r.call("owner.issued", jobj({{"max", 500}}))["lines"].size(), 103u);
+    // for one computer only
+    // back at the top of the page
+    u.go(Page::News);
+    u.go(Page::Owner);
+    u.idle();
+    u.type("ow.count", "1");
+    u.type("ow.machine", "VM-CCCCCCCCCCCC");
+    u.blur();
+    u.click("ow.makekeys");
+    u.idle();
+    u.idle();
+    CHECK(u.seen("Made 1 key."));
+    u.reveal("ow.madelist#0");
+    u.idle();
+    u.click("ow.madelist#0");
+    CHECK(license::peek(clip(), kPub).machine == license::machineTag("VM-CCCCCCCCCCCC"));
     // the key really works for somebody else
     Customer cu(u.r, "cust", "VM-CCCCCCCCCCCC");
     CHECK(cu.call("app.activate", jobj({{"key", one}}))["active"].asBool());
@@ -545,7 +563,7 @@ TEST(ui_owner_publish_tab_dry_run_publish_and_customer_update) {
     std::string built = u.r.td.file("build/Vanguard.exe");
     makeDirs(u.r.td.file("build"));
     writeFile(built, orig::fakeExe("12.4.0", 150000, 'q'));
-    // empty path = this very copy (12.2.1): fine to look at
+    // empty path = this very copy (12.2.3): fine to look at
     u.click("ow.dry");
     u.idle();
     u.idle();
@@ -693,8 +711,18 @@ TEST(ui_info_page_says_who_made_it) {
     CHECK(u.seen("Version " + u.st()["version"].asStr()));
     CHECK(u.seen("bemweee"));
     CHECK(u.seen("{github.com/bemwee}"));
-    CHECK(u.seen("New in version 12.2"));
+    // the list belongs to this version, not to the one before
+    CHECK_EQ(std::string(kNewVersion), std::string(VG_VERSION));
+    CHECK(u.seen("New in version " + std::string(VG_VERSION)));
+    CHECK(u.seen(std::to_string(interactions::commands().size()) + " commands"));
+    CHECK(!u.seen("doesn't play music"));
     CHECK(u.seen("What it doesn't have"));
+    for (const NewThing& n : kNewThings) {
+        u.click(std::string("in.open.") + PageKey(n.page));
+        CHECK(u.page() == n.page);
+        u.go(Page::Info);
+        u.idle();
+    }
     u.click("in.creator");
     CHECK_EQ(u.r.openedUrls.back(), "https://github.com/bemwee");
     u.click("in.privacy");

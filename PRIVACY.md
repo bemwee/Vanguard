@@ -1,6 +1,6 @@
 # Vanguard Privacy Policy
 
-*Last updated: 22 December 2026 (applies to Vanguard 12.0.0 and newer; section 12 needs 12.2.0)*
+*Last updated: 23 December 2026 (applies to Vanguard 12.0.0 and newer; section 12 needs 12.2.0; music, levels, giveaways and voice rooms need 12.2.3)*
 
 **The short version:** Vanguard runs on **your own computer**. The people who made it do not run a server for it, so we never receive your bot token, your messages, your members or your files. Everything below is about what the program does on your PC and which internet addresses it talks to.
 
@@ -9,7 +9,7 @@
 | Does the program send your data to its makers? | **No.** We have no server, and nothing is sent to us |
 | Do we get data if you **buy a key**? | **Yes**, what is needed for the sale (section 7) |
 | Does Vanguard store data? | **Yes, on your own PC**, including messages and member data from your Discord server (section 2) |
-| Which other companies does the program contact? | **Discord and GitHub** (section 3), and **Google** only if you press "Continue with Google" (section 12) |
+| Which other companies does the program contact? | **Discord and GitHub** (section 3), **Google** only if you press "Continue with Google" (section 12), and a **radio station** only while you play it |
 | Do I have to sign in? | **No.** Signing in with Discord or Google is optional and only shows your name and picture (section 12) |
 | Does Vanguard use AI? | **No** (section 4) |
 | Are files uploaded to cloud storage? | **No.** There is no cloud storage and no storage bucket (section 5) |
@@ -37,6 +37,9 @@ Everything is kept in one folder, `%APPDATA%\VanguardRestore` (paste that into t
 | Saved server layouts (`guard\`), only for servers with Anti-Nuke on | to put channels and roles back after an attack: names, settings and permissions of channels and roles, what was deleted and by whom, who had a deleted role, and the roles taken from someone. Deleted items drop off the list after 30 days |
 | Ticket transcripts (`transcripts\`) | a text copy of a ticket when it is closed. The last part of it is also posted in the Discord channel you chose for ticket notices |
 | "Keep roles" memory, watchlist, scheduled-message timers | so those modules work after a restart |
+| Levels (`levels.json`): user ID, username and points of members who write in the server | the Levels module, only while it is on. "Start again from zero" on its page deletes them |
+| Giveaways: who took part and who won (user IDs); voice rooms that are open | so they go on after a restart. The last 50 giveaways are kept |
+| Your music folder's path, saved stations, volume | the Music page |
 | Saved copies of servers (restore feature) | the server copies you made |
 | Members who verified (OAuth tokens) | only if you use the verify/restore-members feature. Encrypted like the bot token |
 | `crash.txt` | written only if the program crashes, so you have something to send when you ask for help |
@@ -50,11 +53,14 @@ You can read, copy or delete any of it. Message saving is **on** by default whil
 The outside companies Vanguard contacts are these two (and Google, if you choose to sign in with it, see section 12):
 
 * **Discord** (Discord Inc.: its API, gateway and image servers). This is how the bot works: reading the events your bot is allowed to see, and doing what you tell it. What Discord does with that is covered by [Discord's privacy policy](https://discord.com/privacy).
+  * **Music:** when the bot is in a voice channel, it sends the music to Discord's voice servers, end-to-end encrypted. It does not listen: what people say is never decoded, saved or recorded.
 * **GitHub** (GitHub, Inc., owned by Microsoft: its website, API and download servers), to
   * check for a new version and download it (the download is checked against a digital signature before it is installed; you can switch the automatic check off in Settings),
   * read the News page and the list of revoked licences, both signed by the owner.
 
   These are ordinary web requests, so GitHub (like any website) can see your IP address and that a request was made. Vanguard does not send your bot token, your computer ID, your messages or any server data to GitHub. [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) covers what it does with those requests.
+
+If you add an **internet radio station**, Vanguard connects to the address you typed in while it plays. The station can see your IP address, like when you open it in a browser. Members of your server can only pick from stations and songs you added; they can't make your PC open other addresses.
 
 On your own PC there is also **a small listener** (`localhost`, port 8765 by default) for the "verify" link. It only runs while you switch the verify feature on, and only your computer can reach it unless you make it public yourself. A second one (`127.0.0.1`, port 47821) runs only while you are signing in, for five minutes at most.
 
@@ -79,7 +85,9 @@ Vanguard has no upload service, no cloud storage and no public storage bucket.
 
 ## 6. The computer ID
 
-For licensing, Vanguard creates an anonymous ID such as `VM-3F9A2C71B0D4`. It is a one-way hash of a few identifiers of your PC (on Windows: the machine GUID, the C: drive serial number and the computer name). It cannot be turned back into those values. The ID **stays on your PC** and is compared there with the signed list of revoked licences; it is not uploaded. You only share it if you choose to, for example to ask for support (**Settings → Copy ID**).
+For licensing, Vanguard creates an anonymous ID such as `VM-3F9A2C71B0D4`. It is a one-way hash of a few identifiers of your PC (on Windows: the machine GUID, the C: drive serial number and the computer name). It cannot be turned back into those values. The ID **stays on your PC** and is compared there with the signed list of revoked licences; it is not uploaded. You only share it if you choose to, for example to ask for support (**Settings → Copy ID**), or to get a key that is made for your PC. Such a key contains a shortened hash of the ID.
+
+So that a key ends on the right day, Vanguard also remembers when a key was first used and the last time of day a GitHub answer showed. Both stay on your PC (`license.json`).
 
 ## 7. If you buy a key
 
@@ -89,6 +97,7 @@ Premium keys are sold for money. You pay the seller directly, not inside the pro
 | --- | --- | --- |
 | Your Discord name and ID, or your email address, and our messages about the purchase | to deliver the key, help you and handle refunds | needed for the contract, Art. 6(1)(b) |
 | What you bought, when, the price and the key ID | to deliver the key and keep the records the law asks for | contract, Art. 6(1)(b), and legal duty, Art. 6(1)(c) |
+| Your computer ID, if the key is made for one computer | to make a key that works on your PC only | contract, Art. 6(1)(b) |
 | For crypto: the transaction and the wallet address | to check the payment and make refunds | contract, Art. 6(1)(b) |
 | For gift cards or Discord gifts: the code | to receive the payment | contract, Art. 6(1)(b) |
 | If a key or computer is revoked: its key ID or anonymous computer ID and the reason | to stop abuse | our legitimate interest in preventing abuse, Art. 6(1)(f) |

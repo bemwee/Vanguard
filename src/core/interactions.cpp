@@ -147,6 +147,48 @@ const std::vector<CommandDef>& commands() {
          "manage_guild"},
         {"offline", "The stream is over: update the live post", Json::array(), "manage_guild"},
         {"links", "Show the streamer's links", Json::array(), nullptr},
+        {"play", "Play a song or a radio station in your voice channel",
+         jarr({opt(T_STRING, "song", "Start typing and pick one", true,
+                   jobj({{"autocomplete", true}, {"max_length", 200}}))}),
+         nullptr},
+        {"skip", "Skip this song", Json::array(), nullptr},
+        {"stop", "Stop the music and empty the queue", Json::array(), nullptr},
+        {"pause", "Pause the music", Json::array(), nullptr},
+        {"resume", "Go on playing", Json::array(), nullptr},
+        {"queue", "What is playing, and what comes next", Json::array(), nullptr},
+        {"volume", "How loud the music is",
+         jarr({opt(T_INTEGER, "percent", "0 to 200, 100 is the original", true,
+                   jobj({{"min_value", 0}, {"max_value", 200}}))}),
+         nullptr},
+        {"loop", "Repeat the song or the whole queue",
+         jarr({opt(T_STRING, "what", "What to repeat", true,
+                   jobj({{"choices", jarr({jobj({{"name", "nothing"}, {"value", "off"}}),
+                                           jobj({{"name", "this song"}, {"value", "song"}}),
+                                           jobj({{"name", "the queue"}, {"value", "queue"}})})}}))}),
+         nullptr},
+        {"shuffle", "Mix the queue", Json::array(), nullptr},
+        {"leave", "Send the bot out of the voice channel", Json::array(), nullptr},
+        {"rank", "Your level, or somebody else's", jarr({opt(T_USER, "member", "Who", false)}), nullptr},
+        {"leaderboard", "The most active members", Json::array(), nullptr},
+        {"giveaway", "Start a giveaway in this channel",
+         jarr({opt(T_STRING, "prize", "What can people win?", true, jobj({{"max_length", 200}})),
+               opt(T_STRING, "duration", "How long, e.g. 30m, 12h, 3d, 1w", true),
+               opt(T_INTEGER, "winners", "How many winners (default 1)", false,
+                   jobj({{"min_value", 1}, {"max_value", 20}})),
+               opt(T_ROLE, "role", "Only for people with this role", false)}),
+         "manage_guild"},
+        {"giveaway-end", "End the giveaway in this channel now",
+         jarr({opt(T_STRING, "message_id", "Which one (empty = the newest here)", false)}), "manage_guild"},
+        {"giveaway-reroll", "Draw another winner",
+         jarr({opt(T_STRING, "message_id", "Which one (empty = the newest here)", false)}), "manage_guild"},
+        {"poll", "Start a poll in this channel",
+         jarr({opt(T_STRING, "question", "The question", true, jobj({{"max_length", 300}})),
+               opt(T_STRING, "answers", "2 to 10 answers, with commas between them", true,
+                   jobj({{"max_length", 600}})),
+               opt(T_INTEGER, "hours", "How long it runs (default 24)", false,
+                   jobj({{"min_value", 1}, {"max_value", 768}})),
+               opt(T_BOOLEAN, "many", "People can pick more than one answer", false)}),
+         "manage_messages"},
         {"rebuild", "Put back channels and roles that were deleted (after a grief)", Json::array(),
          "manage_guild"},
         {"help", "Show the commands you can use", Json::array(), nullptr},
@@ -254,7 +296,9 @@ static std::string oops(const std::exception& e) {
 /// first, because Discord gives up after 3 seconds
 static bool isQuick(const std::string& n) {
     for (const char* q :
-         {"help", "case", "stats", "automod", "tag", "snipe", "modstats", "reason", "serverinfo", "links"})
+         {"help",       "case",  "stats",   "automod", "tag",  "snipe",      "modstats", "reason",
+          "serverinfo", "links", "play",    "skip",    "stop", "pause",      "resume",   "queue",
+          "volume",     "loop",  "shuffle", "leave",   "rank", "leaderboard"})
         if (n == q)
             return true;
     return false;
@@ -310,21 +354,27 @@ static Json helpCard(Engine& e, const Json& it) {
         {"Channels", {"purge", "lock", "unlock", "slowmode", "snipe", "say"}},
         {"Emergency", {"lockdown", "unlockdown", "raidmode", "massban", "cleanjoins", "automod", "rebuild"}},
         {"Streaming", {"live", "offline"}},
+        {"Fun", {"giveaway", "giveaway-end", "giveaway-reroll", "poll", "rank", "leaderboard"}},
+        {"Music", {"play", "queue", "skip", "pause", "resume", "stop", "volume", "loop", "shuffle", "leave"}},
         {"Everyone", {"report", "suggest", "tag", "links", "ticket", "serverinfo", "stats", "help"}}};
-    std::string t;
+    std::string t, gid = it["guild_id"].text();
     for (const auto& g : groups) {
         std::string l;
-        for (const char* n : g.second)
+        if (std::string(g.first) == "Music" && !e.modules.on(gid, "music"))
+            continue;
+        for (const char* n : g.second) {
+            if (premium::needsCommand(n) && !e.premium())
+                continue;
             for (const auto& d : commands())
                 if (std::string(d.name) == n && staff::mayUse(e, it, n, d.perm ? d.perm : ""))
                     l += "`/" + std::string(n) + "` " + d.description + "\n";
+        }
         if (!l.empty())
             t += "**" + std::string(g.first) + "**\n" + l + "\n";
     }
     t += "Right-click a message or a person \xE2\x86\x92 Apps for *Report message* and *User info*.";
     Json card =
         jobj({{"title", "Commands you can use"}, {"color", 0x8C3CFF}, {"description", clip(t, 4096)}});
-    std::string gid = it["guild_id"].text();
     int level = staff::level(e, gid, it["member"]);
     if (e.modules.on(gid, "staff") && level != staff::NOBODY)
         card["footer"] = jobj({{"text", std::string("Your staff level: ") + staff::nameOf(level)}});
@@ -360,6 +410,44 @@ Json statsEmbed(Engine& e, const std::string& gid) {
                      {"value", e.raid.active(gid) ? "ON \xF0\x9F\x9A\xA8" : "off"},
                      {"inline", true}})})},
          {"footer", jobj({{"text", "Vanguard"}})}});
+}
+
+// the music commands and what the player calls them
+static const std::pair<const char*, const char*> kMusic[] = {
+    {"play", "song"},      {"skip", ""},     {"stop", ""},    {"pause", ""}, {"resume", ""},
+    {"volume", "percent"}, {"loop", "what"}, {"shuffle", ""}, {"leave", ""}};
+
+static Json rankCard(Engine& e, const std::string& gid, const std::string& uid) {
+    e.needPremium("levels");
+    if (!e.modules.on(gid, "levels"))
+        throw UserError("Levels are not switched on in this server.");
+    Json r = e.community.rank(gid, uid);
+    if (!r.isObj())
+        throw UserError("<@" + uid + "> has no points yet.");
+    long long into = r["into"].asInt(), need = std::max(1LL, r["need"].asInt());
+    std::string bar;
+    for (int i = 0; i < 12; i++)
+        bar += i < into * 12 / need ? "\xE2\x96\xB0" : "\xE2\x96\xB1";
+    return jobj(
+        {{"embeds", jarr({jobj({{"title", r["name"].asStr()},
+                                {"color", 0x8C3CFF},
+                                {"description", "**Level " + r["level"].text() + "** \xC2\xB7 number " +
+                                                    r["rank"].text() + " in this server\n" + bar + " " +
+                                                    commas(into) + " / " + commas(need)}})})}});
+}
+
+static Json leaderboardCard(Engine& e, const std::string& gid) {
+    e.needPremium("levels");
+    if (!e.modules.on(gid, "levels"))
+        throw UserError("Levels are not switched on in this server.");
+    std::string t;
+    const Json rows = e.community.leaderboard(gid, 15);
+    for (const Json& r : rows.arr())
+        t += "**" + r["rank"].text() + ".** <@" + r["id"].asStr() + "> \xC2\xB7 level " + r["level"].text() +
+             " (" + commas(r["xp"].asInt()) + " points)\n";
+    return jobj({{"embeds", jarr({jobj({{"title", "Most active members"},
+                                        {"color", 0x8C3CFF},
+                                        {"description", t.empty() ? "Nobody has any points yet." : t}})})}});
 }
 
 static Act baseAct(Ctx& c) {
@@ -620,6 +708,33 @@ static void runCommand(Ctx& c) {
         // the one answer everybody should see
         else if (name == "tag")
             reply(c, e.modules.tag(gid, S("name")), jobj({{"flags", 0}}));
+        else if (name == "queue") {
+            e.needPremium("music");
+            if (!e.modules.on(gid, "music"))
+                throw UserError("Music is not switched on in this server.");
+            Json post = e.music.card(gid);
+            post["flags"] = 0;
+            reply(c, "", post);
+        } else if (name == "rank") {
+            Json post =
+                rankCard(e, gid, S("member").empty() ? it["member"]["user"]["id"].text() : S("member"));
+            post["flags"] = 0;
+            reply(c, "", post);
+        } else if (name == "leaderboard") {
+            Json post = leaderboardCard(e, gid);
+            post["flags"] = 0;
+            reply(c, "", post);
+        } else if (name == "giveaway") {
+            long long sec = mod::parseDuration(S("duration"), 'h');
+            reply(c, OK + e.community.startGiveaway(gid, it["channel_id"].text(), S("prize"), sec,
+                                                    N("winners", 1), S("role"), by));
+        } else if (name == "giveaway-end")
+            reply(c, OK + e.community.endGiveaway(gid, it["channel_id"].text(), S("message_id"), by));
+        else if (name == "giveaway-reroll")
+            reply(c, OK + e.community.reroll(gid, it["channel_id"].text(), S("message_id"), by));
+        else if (name == "poll")
+            reply(c, OK + e.community.poll(gid, it["channel_id"].text(), S("question"), S("answers"),
+                                           N("hours", 24), B("many", false), by));
         else if (name == "rebuild")
             done(e.guard.rebuild(gid, Json(), by));
         else if (name == "live")
@@ -640,8 +755,17 @@ static void runCommand(Ctx& c) {
             // the channel - and with it this answer - is gone now
             else
                 e.modules.closeTicket(gid, it["channel_id"].text(), by, it["member"]);
-        } else
+        } else {
+            for (const auto& m : kMusic)
+                if (name == m.first) {
+                    std::string said =
+                        e.music.command(gid, it["member"], name, *m.second ? v[m.second] : Json());
+                    // everybody in the channel hears it, so everybody may know who it was
+                    reply(c, "\xF0\x9F\x8E\xB5 " + said, jobj({{"flags", 0}}));
+                    return;
+                }
             reply(c, "\xE2\x9D\x8C Not available.");
+        }
     } catch (const Cancelled&) {
         throw;
     } catch (const std::exception& ex) {
@@ -980,12 +1104,25 @@ static void runHelp(Ctx& c, const std::string& askedBy) {
     c.e.modules.dropMessage(c.it["channel_id"].text(), c.it["message"]["id"].text());
 }
 
+/// Discord asks for suggestions while somebody types a song
+static void suggest(Engine& e, const Json& it) {
+    std::string gid = it["guild_id"].text(), typed;
+    for (const Json& o : it["data"]["options"].arr())
+        if (o["focused"].asBool())
+            typed = o["value"].text();
+    Json list = !gid.empty() && e.modules.on(gid, "music") ? e.music.suggestions(typed) : Json::array();
+    e.rest.respond(it["id"].text(), it["token"].asStr(),
+                   jobj({{"type", 8}, {"data", jobj({{"choices", list}})}}));
+}
+
 void handle(Engine& e, const Json& it) {
     Ctx c{e, it, false};
     try {
         long long type = it["type"].asInt();
         std::string cid = it["data"]["custom_id"].asStr();
-        if (type == 2 && it["data"]["type"].asInt(1) != 1)
+        if (type == 4)
+            suggest(e, it);
+        else if (type == 2 && it["data"]["type"].asInt(1) != 1)
             runModule(c, "");
         else if (type == 2)
             runCommand(c);

@@ -75,7 +75,7 @@ static void leave(Rig& r, const std::string& uid) {
 }
 
 TEST(modules_settings_are_always_valid) {
-    CHECK_EQ(modules::defs().size(), (size_t)17);
+    CHECK_EQ(modules::defs().size(), (size_t)20);
     std::set<std::string> ids;
     for (const auto& m : modules::defs()) {
         CHECK(ids.insert(m.id).second);

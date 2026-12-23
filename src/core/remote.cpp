@@ -189,6 +189,7 @@ Json Remote::fetch(const std::string& name) {
         return Json();
     }
     reachable = true;
+    serverTime = httpDate(r.header("date"));
     // 404 = nothing published yet
     if (r.status != 200)
         return Json();

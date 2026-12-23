@@ -222,6 +222,46 @@ static std::vector<ModDef> build() {
          "staff role",
          "items",
          15});
+    d.push_back(
+        {"music",
+         "Music in Discord",
+         "Lets people use /play, /skip, /queue and the other music commands. The player on this page works either way.",
+         {sw("enabled", "Music commands on", false),
+          txt("choose", "pick:everyone|DJ role|moderators", "Who can add songs", "everyone"),
+          txt("control", "pick:everyone|DJ role|moderators", "Who can skip, stop and change the volume",
+              "everyone"),
+          txt("dj", "role", "DJ role", "", "People with this role can always do everything here."),
+          num("leave", "Leave the channel after (minutes)", 5, 0, 1440,
+              "When nobody is listening or nothing is playing. 0 = never.")},
+         {},
+         "",
+         ""});
+    d.push_back(
+        {"levels",
+         "Levels",
+         "Members collect points by chatting and go up in level. Give them a role for it if you like.",
+         {sw("enabled", "Levels on", false), num("points", "Points per message", 20, 1, 100),
+          num("wait", "Wait between points (seconds)", 60, 5, 3600),
+          sw("announce", "Congratulate people", true),
+          txt("channel", "channel", "Post it in", "", "nothing picked = where they are chatting"),
+          txt("text", "area", "Message", "Nice one {mention}, you reached level {level}!"),
+          txt("ignore", "text", "No points in these channels", "", "channel names, comma separated")},
+         {num("level", "From level", 5, 1, 500), txt("role", "role", "Give this role")},
+         "reward",
+         "",
+         30});
+    d.push_back(
+        {"rooms",
+         "Voice Rooms",
+         "Whoever joins the lobby gets a voice channel of their own. It disappears when the last one leaves.",
+         {sw("enabled", "Voice rooms on", false, "The bot needs 'Manage Channels' and 'Move Members'."),
+          txt("lobby", "voice", "Lobby", "", "The new rooms appear in the same category."),
+          txt("name", "text", "Name of the rooms", "{user}'s room"),
+          num("limit", "People per room (0 = no limit)", 0, 0, 99),
+          sw("owner", "They may rename and change their room", true)},
+         {},
+         "",
+         "lobby"});
     return d;
 }
 
@@ -242,7 +282,7 @@ static Json cleanField(const ModField& f, const Json& v) {
         return v.isBool() ? v : f.def;
     if (f.type == "num")
         return mod::clampNum(v, f.def.asInt(), f.lo, f.hi);
-    if (f.type == "channel" || f.type == "category")
+    if (f.type == "channel" || f.type == "voice" || f.type == "category")
         return mod::idStr(v);
     if (f.type == "user")
         return v.isStr() ? mod::parseId(v.asStr()) : mod::idStr(v);
@@ -307,7 +347,7 @@ std::string missing(const std::string& id, const Json& cfg) {
             // these may stay empty
             if (f.key == "label" || f.key == "note" || f.key == "also" || f.key == "never")
                 continue;
-            if (trim(cfg["items"].at(i)[f.key].asStr()).empty())
+            if (trim(cfg["items"].at(i)[f.key].text()).empty())
                 return m->name + ": entry " + std::to_string(i + 1) + " still needs \xE2\x80\x9C" + f.label +
                        "\xE2\x80\x9D.";
         }

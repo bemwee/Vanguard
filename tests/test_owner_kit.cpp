@@ -889,6 +889,61 @@ TEST(licensestate_owner_keys_stay_on_one_computer) {
 }
 
 // Everything connected: publish -> update -> broadcast -> ban -> licence
+TEST(licensestate_a_key_for_one_computer) {
+    const double now = 1800000000;
+    LicRig mine, theirs("VM-BBBBBBBBBBBB");
+    std::string key = license::makeKey(kSeed, 1, 0, (long long)now + 5000, 900, 0, "vm-aaaaaaaaaaaa ");
+    CHECK(mine.st.activate(key, now)["premium"].asBool());
+    CHECK(contains(errOf([&] { theirs.st.activate(key, now); }), "another computer"));
+    // pasted straight into the settings
+    theirs.cfg.secretSet("license_key", key);
+    CHECK(!theirs.st.premium(now));
+    CHECK(!mine.st.premium(now + 5001));
+    // nothing in it can be changed: not the version, the end, or the computer
+    std::string raw = license::decodeKey(key);
+    for (size_t at : {0, 1, 2, 5, 12, 18}) {
+        std::string bad = raw;
+        bad[at] = (char)(bad[at] ^ 1);
+        CHECK(errOf([&] { mine.st.activate(license::formatKey(bad), now); }) != "");
+    }
+    // an ordinary key can't be dressed up as one either
+    std::string plain = license::decodeKey(license::makeKey(kSeed, 1, 0, 0, 901));
+    CHECK(errOf([&] {
+              mine.st.activate(
+                  license::formatKey(plain.substr(0, 11) + std::string(8, 'x') + plain.substr(11)), now);
+          }) != "");
+    // a signed key of the free tier is a key, but not Premium
+    CHECK(!mine.st.activate(license::makeKey(kSeed, 0, 0, 0, 902), now)["premium"].asBool());
+}
+
+TEST(licensestate_the_clock_cannot_be_turned_back) {
+    CHECK_EQ(httpDate("Sun, 06 Nov 1994 08:49:37 GMT"), 784111777.0);
+    CHECK_EQ(httpDate("Thu, 29 Feb 2024 00:00:00 GMT"), 1709164800.0);
+    CHECK_EQ(httpDate("yesterday"), 0.0);
+    CHECK_EQ(httpDate(""), 0.0);
+    LicRig l;
+    const double now = (double)(long long)nowSec();
+    l.st.activate(license::makeKey(kSeed, 1, 0, (long long)now + 86400, 910));
+    CHECK(l.st.premium());
+    // a server says it is next week, so this computer's clock is wrong
+    l.st.serverTime(now + 7 * 86400);
+    CHECK(!l.st.status()["active"].asBool());
+    // the next start has no internet: it is still remembered
+    LicenseState again(&l.cfg, l.td.file("data"), "VM-AAAAAAAAAAAA", l.td.file("legacy/activations.json"));
+    again.publicKeyHex = kPub;
+    CHECK(!again.premium());
+    // and a server can also put it right
+    again.serverTime(now);
+    CHECK(again.status()["active"].asBool());
+    // a start date in the future would make a key last for years
+    std::string day = license::makeKey(kSeed, 1, 0, 0, 911, 86400);
+    writeFile(l.td.file("data/license.json"), R"({"activations":{"911":4000000000}})");
+    LicenseState edited(&l.cfg, l.td.file("data"), "VM-AAAAAAAAAAAA", "");
+    edited.publicKeyHex = kPub;
+    CHECK_EQ(edited.activate(day, now)["expires"].asInt(), (long long)now + 86400);
+    CHECK_EQ(edited.activation(911), now);
+}
+
 TEST(owner_panel_end_to_end) {
     KitRig k;
     const double now = 1800000000;
@@ -961,4 +1016,21 @@ TEST(owner_panel_end_to_end) {
     long long keyId = (long long)license::peek(memberKey, kPub).keyId;
     kit.ban("", keyId, "Chargeback");
     CHECK_EQ(customer.checkBanned(good, keyId), "Chargeback");
+}
+
+TEST(kit_makes_keys_for_one_computer) {
+    fake::GitHub g;
+    owner::Kit kit(&g, orig::cfgFor(g));
+    kit.publicKeyHex = kPub;
+    owner::KeySpec sp;
+    sp.days = 30;
+    sp.machine = " vm-3f9a2c71b0d4";
+    std::string key = kit.makeKeys(sp).at(0);
+    license::KeyInfo i = license::peek(key, kPub);
+    CHECK(i.machine == license::machineTag("VM-3F9A2C71B0D4"));
+    CHECK(std::abs((double)i.expires - nowSec() - 30 * 86400.0) < 60);
+    sp.days = 0;
+    CHECK(license::peek(kit.makeKeys(sp).at(0), kPub).lifetime);
+    sp.machine = "my pc";
+    CHECK(contains(errOf([&] { kit.makeKeys(sp); }), "looks like VM-"));
 }

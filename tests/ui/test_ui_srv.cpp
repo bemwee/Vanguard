@@ -44,6 +44,26 @@ TEST(ui_chat_reads_and_speaks_as_the_bot) {
     // the list reloaded and shows it
     u.secs(0.3);
     CHECK(u.seen("I am the bot"));
+    // roles: tick as many as you like, the list stays open
+    u.click("ch.roles");
+    u.click("ch.roles:Mod");
+    u.click("ch.roles:Member");
+    CHECK(u.has("ch.roles:Boss"));
+    CHECK(u.seen("2 picked: Mod, Member"));
+    u.click("ch.roles:Mod");
+    u.click("ch.roles:Boss");
+    u.key(ImGuiKey_Escape);
+    u.type("ch.text", "meeting now");
+    u.click("ch.sendbtn");
+    u.idle();
+    {
+        std::lock_guard<std::recursive_mutex> l(u.r.d.mu);
+        CHECK_EQ(u.r.d.sent.back()["content"].asStr(), "<@&70> <@&80>\nmeeting now");
+    }
+    // shown by name, and nobody is picked for the next message
+    u.secs(0.3);
+    CHECK(u.seen("@Member @Boss meeting now"));
+    CHECK(u.seen("Nobody - click to pick roles"));
     // a message that could ping everybody needs the switch AND a confirmation
     u.type("ch.text", "hey @everyone");
     u.click("ch.ping");

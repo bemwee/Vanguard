@@ -227,6 +227,11 @@ bool Kit::keyMatchesApp() const {
     }
 }
 
+static void checkMachineId(const std::string& id) {
+    if (!validMachineId(id))
+        throw UserError("A machine ID looks like VM-3F9A2C71B0D4 (VM- and 12 letters/digits).");
+}
+
 std::vector<std::string> Kit::makeKeys(const KeySpec& spec) {
     if (spec.role < 0 || spec.role > 2)
         throw UserError("Pick member, co-founder or founder.");
@@ -234,6 +239,9 @@ std::vector<std::string> Kit::makeKeys(const KeySpec& spec) {
         throw UserError("Make between 1 and 100 keys at a time.");
     if (spec.days < 0 || spec.days > 3650)
         throw UserError("Days must be between 0 (lifetime) and 3650.");
+    const std::string machine = upper(trim(spec.machine));
+    if (!machine.empty())
+        checkMachineId(machine);
     if (!keyMatchesApp())
         throw UserError(
             "That signing key does not match the public key built into the app, so the keys it makes would be refused. Wrong vanguard_private_key.txt?");
@@ -243,14 +251,19 @@ std::vector<std::string> Kit::makeKeys(const KeySpec& spec) {
                             ? "lifetime"
                             : (spec.days == (long long)spec.days ? std::to_string((long long)spec.days)
                                                                  : std::to_string(spec.days).substr(0, 6)) +
-                                  " days after activation";
+                                  (machine.empty() ? " days after activation" : " days from now");
+    if (!machine.empty())
+        until += ", only " + machine;
     std::vector<std::string> keys;
     for (int i = 0; i < spec.count; i++) {
         std::string rb = randomBytes(4);
         uint32_t kid = 0;
         for (char c : rb)
             kid = (kid << 8) | (unsigned char)c;
-        std::string key = license::makeKey(cfg.privateKey, 1, spec.role, 0, kid, duration);
+        std::string key = machine.empty() ? license::makeKey(cfg.privateKey, 1, spec.role, 0, kid, duration)
+                                          : license::makeKey(cfg.privateKey, 1, spec.role,
+                                                             duration ? (long long)nowSec() + duration : 0,
+                                                             kid, 0, machine);
         keys.push_back(key);
         if (!issuedLog.empty()) {
             char role[16];
@@ -471,8 +484,7 @@ Json Kit::banlist() {
 static void checkTarget(const std::string& machine, long long keyId) {
     bool any = false;
     if (!machine.empty()) {
-        if (!validMachineId(machine))
-            throw UserError("A machine ID looks like VM-3F9A2C71B0D4 (VM- and 12 letters/digits).");
+        checkMachineId(machine);
         any = true;
     }
     if (keyId >= 0) {

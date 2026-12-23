@@ -249,6 +249,7 @@ void Impl::addOwner(ActionTable& t) {
         sp.role = (int)pint(p, "role", 0, -1, 9);
         sp.count = (int)pint(p, "count", 1, -1, 100000);
         sp.days = p["days"].isNumber() ? p["days"].asNum() : 7;
+        sp.machine = pstr(p, "machine", 60);
         std::vector<std::string> keys = im.kit()->makeKeys(sp);
         im.ownerSay("Made " + std::to_string(keys.size()) + " key(s). They're saved in issued_keys.txt.");
         return jobj({{"keys", strsJ(keys)}});

@@ -399,7 +399,8 @@ struct ModulesPage : PageBase {
             {"tags", Page::Replies},          {"schedule", Page::Schedule},   {"sticky", Page::Schedule},
             {"autoclean", Page::Schedule},    {"names", Page::Names},         {"watch", Page::Names},
             {"streamer", Page::Streamer},     {"staff", Page::Staff},         {"bulk", Page::Bulk},
-            {"insights", Page::Insights}};
+            {"insights", Page::Insights},     {"music", Page::Music},         {"levels", Page::Levels},
+            {"giveaways", Page::Giveaways},   {"rooms", Page::Rooms}};
         for (const auto& x : m)
             if (id == x.first) {
                 p = x.second;
@@ -419,7 +420,8 @@ struct ModulesPage : PageBase {
             {"tags", Icon::Copy},          {"schedule", Icon::Clock},    {"sticky", Icon::Mail},
             {"autoclean", Icon::Close},    {"names", Icon::User},        {"watch", Icon::Search},
             {"streamer", Icon::Play},      {"staff", Icon::Users},       {"bulk", Icon::Ban},
-            {"insights", Icon::Signal}};
+            {"insights", Icon::Signal},    {"music", Icon::Note},        {"levels", Icon::Crown},
+            {"giveaways", Icon::Bolt},     {"rooms", Icon::Users}};
         for (const auto& x : m)
             if (id == x.first)
                 return x.second;
@@ -462,9 +464,9 @@ struct ModulesPage : PageBase {
             dl->AddCircleFilled(ImVec2(mn.x + 38.f, mn.y + 38.f), 20.f,
                                 Fade(Mix(col::card, col::accent, 0.2f)), 24);
             DrawIcon(dl, IconOf(id), ImVec2(mn.x + 38.f, mn.y + 38.f), 20.f, Fade(col::accentHi), 1.7f);
-            bool music = id == "music", on = m["on"].asBool();
-            std::string tag = music ? "Not available" : on ? "On" : "Off";
-            ImU32 tc = music ? col::textMute : on ? col::good : col::textDim;
+            bool locked = m["locked"].asBool(), on = m["on"].asBool();
+            std::string tag = locked ? "Premium" : on ? "On" : "Off";
+            ImU32 tc = locked ? col::warn : on ? col::good : col::textDim;
             ImVec2 ts = TextSz(F.small, tag.c_str());
             ImVec2 a1(mx.x - ts.x - 32.f, mn.y + 20.f), b1(mx.x - 14.f, mn.y + 42.f);
             dl->AddRectFilled(a1, b1, Fade(Mix(col::card, tc, 0.18f)), Corner(11.f));

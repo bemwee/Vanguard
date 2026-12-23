@@ -126,6 +126,20 @@ std::string Modules::button(const Json& it, const std::string& customId) {
                            {"allowed_mentions", noPings()}}));
         return "It's yours.";
     }
+    if (kind == "give")
+        return e_.community.enter(gid, me, it["message"]["id"].text());
+    if (kind == "music") {
+        std::string said = e_.music.command(gid, me, arg, Json());
+        // the next song needs a moment before the card can show it
+        if (arg == "skip")
+            sleepMs(300);
+        try {
+            e_.rest.editMessage(it["channel_id"].text(), it["message"]["id"].text(), e_.music.card(gid));
+        } catch (const ApiError&) {
+            // the answer below is enough
+        }
+        return said;
+    }
     if (kind == "verify") {
         Json c = cfg(gid, "verify");
         if (!c["enabled"].asBool())

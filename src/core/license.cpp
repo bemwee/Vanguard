@@ -11,7 +11,7 @@ namespace license {
 const char* const kPublicKeyHex = "70c31891495df2143cc26f1fe5e7b15596fb45014442e2aba200dbe3c1955e95";
 static const char kPrefix[] = "VNGD";
 // >BBBII = 1+1+1+4+4
-static const size_t kPayload = 11;
+static const size_t kPayload = 11, kTag = 8;
 
 static const char* const kAlpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -120,12 +120,15 @@ KeyInfo peek(const std::string& key, const std::string& publicKeyHex) {
 
 KeyInfo verify(const std::string& key, double now, double activatedAt, const std::string& publicKeyHex) {
     std::string raw = decodeKey(key);
-    if (raw.size() != kPayload + 64)
+    const bool bound = raw.size() == kPayload + kTag + 64;
+    if (raw.size() != kPayload + 64 && !bound)
         throw UserError("The key is incomplete \xE2\x80\x94 copy the whole thing.");
-    std::string payload = raw.substr(0, kPayload), sig = raw.substr(kPayload), pub;
+    std::string payload = raw.substr(0, raw.size() - 64), sig = raw.substr(raw.size() - 64), pub;
     if (!hexDecode(publicKeyHex, pub) || pub.size() != 32 || !ed25519Verify(payload, sig, pub))
         throw UserError("This key is not valid.");
     int ver = (unsigned char)payload[0], tier = (unsigned char)payload[1], role = (unsigned char)payload[2];
+    if (bound != (ver == 3))
+        throw UserError("This key is not valid.");
     uint32_t exp = getBE32(payload, 3), kid = getBE32(payload, 7);
     if (now < 0)
         now = nowSec();
@@ -135,6 +138,8 @@ KeyInfo verify(const std::string& key, double now, double activatedAt, const std
     info.expires = exp;
     info.keyId = kid;
     info.lifetime = exp == 0;
+    if (bound)
+        info.machine = payload.substr(kPayload);
     info.title = roleTitle(info.role);
     long long expires = exp;
     // a duration key counts from its first activation
@@ -149,18 +154,27 @@ KeyInfo verify(const std::string& key, double now, double activatedAt, const std
     return info;
 }
 
+std::string machineTag(const std::string& machineId) {
+    return sha256("vanguard-key:" + upper(trim(machineId))).substr(0, kTag);
+}
+
 std::string makeKey(const std::string& privateKeyHex, int tier, int role, long long expires, uint32_t keyId,
-                    long long duration) {
+                    long long duration, const std::string& machineId) {
     std::string seed = seedOf(privateKeyHex), payload;
     if (tier < 0 || tier > 255 || role < 0 || role > 2)
         throw UserError("That key type isn't known.");
     if (duration < 0 || expires < 0 || duration > 4294967295LL || expires > 4294967295LL)
         throw UserError("That time is too long for a key.");
-    payload += (char)(duration ? 2 : 1);
+    const bool bound = !machineId.empty();
+    if (bound && duration)
+        throw UserError("A key for one computer needs an end date, not a length.");
+    payload += (char)(bound ? 3 : duration ? 2 : 1);
     payload += (char)tier;
     payload += (char)role;
     putBE32(payload, (uint32_t)(duration ? duration : expires));
     putBE32(payload, keyId);
+    if (bound)
+        payload += machineTag(machineId);
     return formatKey(payload + ed25519Sign(payload, seed));
 }
 

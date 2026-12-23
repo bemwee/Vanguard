@@ -37,7 +37,11 @@ struct Rig {
     Config cfg;
     std::unique_ptr<Engine> e;
 
-    explicit Rig(bool threads = false, bool seed = true) : cfg(td.file("config.json")) {
+    // what the licence says; a test can take it away
+    std::atomic<bool> premium{true};
+
+    explicit Rig(bool threads = false, bool seed = true, AudioOpener audio = nullptr)
+        : cfg(td.file("config.json")) {
         if (seed)
             standardGuild();
         cfg.secretSet("bot_token", d.botToken);
@@ -46,6 +50,10 @@ struct Rig {
         o.tickMs = 30;
         o.backoffMs = {10, 20, 30};
         o.gatewayRecvMs = 10;
+        o.openAudio = audio;
+        o.premium = [this] {
+            return premium.load();
+        };
         e.reset(new Engine(&d, &cfg, td.path, o));
         e->api.sleeper = [](double) {
         };

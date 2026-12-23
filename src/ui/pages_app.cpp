@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include "../core/premium.h"
 #include "pagekit.h"
 #include "pages.h"
 
@@ -191,7 +192,7 @@ struct License : PageBase {
                 ui::Text("Free plan", col::text, F.mid);
                 ui::Gap(4.f);
                 ui::Note(
-                    "You have no key in use. Everything in the app works; a key just adds your badge and any extras the team has switched on for it.",
+                    "Moderation, Anti-Nuke, Anti-Raid, Auto Moderation, tickets, restore and more are free. A key adds what is listed below.",
                     col::textDim);
             }
             if (!L["error"].asStr().empty()) {
@@ -220,6 +221,16 @@ struct License : PageBase {
                         "You go back to the free plan. You can paste the key again any time.", "Remove", true,
                         [ap]() { ap->Do("app.deactivate", Json::object(), nullptr, "Key removed."); });
                 }
+            }
+        }
+        ui::CardEnd();
+        ui::Gap(14.f);
+        if (ui::CardBegin("lic.what", "What Premium adds")) {
+            for (const premium::Feature& f : premium::features()) {
+                ui::Text(f.name, col::text);
+                ui::Nudge(-6.f);
+                ui::Note(f.about, col::textDim);
+                ui::Gap(4.f);
             }
         }
         ui::CardEnd();
@@ -443,6 +454,7 @@ struct Owner : PageBase {
     int tab = 0;
     // keys
     int role = 0, dur = 1;
+    std::string machine;
     double count = 1;
     std::vector<std::string> made;
     Fetch issued;
@@ -658,11 +670,20 @@ struct Owner : PageBase {
                        {"1 day", "7 days", "30 days", "90 days", "1 year", "Lifetime"}, 280.f);
             ui::Gap(8.f);
             ui::Num("ow.count", "How many (1 to 100)", count, 1, 100, 110.f);
+            ui::Gap(8.f);
+            ui::Input("ow.machine", "Only for this computer (their ID)", machine, "VM-... or empty for any",
+                      280.f);
+            ui::Note(
+                "Safest: such a key works on that PC only, so sharing it is useless. Its time starts now. Needs Vanguard 12.2.3.",
+                col::textDim);
             ui::Gap(10.f);
             if (ui::Btn("ow.makekeys", "Make the keys", Icon::Key)) {
                 long long n = std::max(1LL, std::min(100LL, (long long)std::llround(count)));
                 Query(a, "owner.keys",
-                      jobj({{"role", role}, {"days", kDays[std::max(0, std::min(5, dur))]}, {"count", n}}),
+                      jobj({{"role", role},
+                            {"days", kDays[std::max(0, std::min(5, dur))]},
+                            {"count", n},
+                            {"machine", trim(machine)}}),
                       [this](const Json& r) {
                           made.clear();
                           for (const Json& k : r["keys"].arr())

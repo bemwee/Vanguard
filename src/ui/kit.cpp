@@ -25,6 +25,9 @@ struct Layout {
     float rowH = 36.f;
 } L;
 
+// the frame in which a list was closed with Esc
+int escUsed = -1;
+
 int ResizeCb(ImGuiInputTextCallbackData* d) {
     if (d->EventFlag == ImGuiInputTextFlags_CallbackResize) {
         std::string* s = (std::string*)d->UserData;
@@ -478,6 +481,151 @@ bool Select(const char* id, const char* label, int& index, const std::vector<std
     return changed;
 }
 
+bool MultiSelect(const char* id, const char* label, std::vector<std::string>& picked,
+                 const std::vector<Option>& items, const char* none, float width) {
+    // one list is open at a time, so they can share the search box
+    static std::string find;
+    if (width > 0)
+        Wrap(width);
+    float w = width > 0 ? std::min(width, Room()) : Room();
+    auto has = [&](const std::string& x) {
+        return std::find(picked.begin(), picked.end(), x) != picked.end();
+    };
+    ImGui::BeginGroup();
+    SmallLabel(label, w);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImVec2 mn = ImGui::GetCursorScreenPos(), mx(mn.x + w, mn.y + 36.f);
+    bool hov = false, changed = false;
+    std::string pop = std::string("##multi_") + id, sid = id;
+    ImGui::PushID(id);
+    bool opened = Hit("##multi", mn, mx, &hov);
+    ImGui::PopID();
+    if (opened) {
+        find.clear();
+        ImGui::OpenPopup(pop.c_str());
+    }
+    Mark(id, mn, mx);
+    bool open = ImGui::IsPopupOpen(pop.c_str());
+    dl->AddRectFilled(mn, mx, Fade(hov ? col::cardHi : col::card), Corner(8.f));
+    dl->AddRect(mn, mx, Fade(open ? col::accent : (hov ? col::borderHi : col::border)), Corner(8.f), 0,
+                open ? 1.6f : 1.f);
+    std::string cur;
+    for (const Option& o : items)
+        if (has(o.id))
+            cur += (cur.empty() ? "" : ", ") + o.name;
+    if (picked.size() > 1)
+        cur = std::to_string(picked.size()) + " picked: " + cur;
+    Txt(dl, F.body, ImVec2(mn.x + 12.f, mn.y + 18.f - F.body->FontSize * .5f),
+        Fade(cur.empty() ? col::textMute : col::text),
+        Fit(F.body, cur.empty() ? std::string(none) : cur, w - 48.f).c_str());
+    DrawIcon(dl, Icon::Chevron, ImVec2(mx.x - 20.f, mn.y + 18.f), 12.f, Fade(col::textDim), 1.6f);
+
+    const float edge = 8.f, rowH = 34.f, screenH = ImGui::GetIO().DisplaySize.y;
+    const bool search = items.size() > 10;
+    float head = 34.f + (search ? 42.f : 0.f);
+    float want = std::min(420.f, std::max<size_t>(1, items.size()) * rowH + head + 16.f);
+    float below = screenH - edge - (mx.y + 4.f), above = mn.y - 4.f - edge;
+    bool up = want > below && above > below;
+    float ph = std::min(want, std::max(head + 60.f, up ? above : below));
+    ImGui::SetNextWindowPos(ImVec2(mn.x, up ? mn.y - 4.f - ph : mx.y + 4.f));
+    ImGui::SetNextWindowSize(ImVec2(w, ph));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6.f, 6.f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.f, 0.f));
+    ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, 1.f);
+    ImGui::PushStyleColor(ImGuiCol_Border, col::borderHi);
+    if (ImGui::BeginPopup(pop.c_str(), ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings)) {
+        float fullW = ImGui::GetContentRegionAvail().x;
+        if (search) {
+            ImGui::SetNextItemWidth(fullW);
+            ImGui::InputTextWithHint("##find", "Search...", find.data(), find.capacity() + 1,
+                                     ImGuiInputTextFlags_CallbackResize, ResizeCb, &find);
+            DebugPoints()[sid + ".find"] = Centre(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+            ImGui::Dummy(ImVec2(1.f, 4.f));
+        }
+        std::vector<const Option*> shown;
+        for (const Option& o : items)
+            if (find.empty() || lower(o.name).find(lower(trim(find))) != std::string::npos)
+                shown.push_back(&o);
+        ImDrawList* pd = ImGui::GetWindowDrawList();
+        ImVec2 h = ImGui::GetCursorScreenPos();
+        auto link = [&](const char* text, const std::string& name, float x) {
+            float tw = TextSz(F.small, text).x + 20.f;
+            ImVec2 a(h.x + x, h.y), b(a.x + tw, a.y + 28.f);
+            bool over = false, hit = Hit(name.c_str(), a, b, &over);
+            Txt(pd, F.small, ImVec2(a.x + 10.f, a.y + 14.f - F.small->FontSize * .5f),
+                Fade(over ? col::accentHi : col::textDim), text);
+            DebugPoints()[name] = Centre(a, b);
+            return hit;
+        };
+        if (link("Select all", sid + ".all", 0.f))
+            for (const Option* o : shown)
+                if (!has(o->id)) {
+                    picked.push_back(o->id);
+                    changed = true;
+                }
+        if (link("Clear", sid + ".none", 90.f) && !picked.empty()) {
+            picked.clear();
+            changed = true;
+        }
+        ImGui::SetCursorScreenPos(ImVec2(h.x, h.y + 30.f));
+        ImGui::BeginChild("##rows", ImVec2(0.f, 0.f), false);
+        pd = ImGui::GetWindowDrawList();
+        float rowW = ImGui::GetContentRegionAvail().x;
+        if (shown.empty()) {
+            ImVec2 p = ImGui::GetCursorScreenPos();
+            Txt(pd, F.body, ImVec2(p.x + 10.f, p.y + 6.f), Fade(col::textMute),
+                items.empty() ? "Nothing to pick yet." : "Nothing with that name.");
+            ImGui::Dummy(ImVec2(rowW, 28.f));
+        }
+        for (const Option* o : shown) {
+            ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + rowW, a.y + rowH);
+            float midY = a.y + rowH * .5f;
+            bool over = false, on = has(o->id);
+            ImGui::PushID(o->id.c_str());
+            bool hit = Hit("##it", a, b, &over);
+            ImGui::PopID();
+            if (over)
+                pd->AddRectFilled(a, b, Fade(col::accentDim), Corner(6.f));
+            ImVec2 ta(a.x + 8.f, midY - 9.f), tb(a.x + 26.f, midY + 9.f);
+            if (on) {
+                pd->AddRectFilled(ta, tb, Fade(col::accent), Corner(5.f));
+                DrawIcon(pd, Icon::Check, Centre(ta, tb), 12.f, Fade(TextOn(col::accent)), 2.f);
+            } else
+                pd->AddRect(ta, tb, Fade(col::borderHi), Corner(5.f), 0, 1.5f);
+            float x = a.x + 38.f;
+            if (o->colour) {
+                pd->AddCircleFilled(ImVec2(x + 5.f, midY), 5.f, Fade(o->colour), 16);
+                x += 18.f;
+            }
+            Txt(pd, F.body, ImVec2(x, midY - F.body->FontSize * .5f), Fade(on ? col::text : col::textDim),
+                Fit(F.body, o->name, b.x - x - 8.f).c_str());
+            // two roles may share a name
+            if (!DebugPoints().count(sid + ":" + o->name))
+                DebugPoints()[sid + ":" + o->name] = Centre(a, b);
+            if (hit) {
+                if (on)
+                    picked.erase(std::remove(picked.begin(), picked.end(), o->id), picked.end());
+                else
+                    picked.push_back(o->id);
+                changed = true;
+            }
+        }
+        ImGui::EndChild();
+        // Esc closes the list, not the dialog it may be in
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            ImGui::CloseCurrentPopup();
+            escUsed = ImGui::GetFrameCount();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(3);
+    ImGui::SetCursorScreenPos(mn);
+    ImGui::Dummy(ImVec2(w, 36.f));
+    ImGui::EndGroup();
+    return changed;
+}
+
 bool Seg(const char* id, int& index, const std::vector<std::string>& labels) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     float total = 8.f, text = 0.f, pad = 28.f, n = (float)std::max<size_t>(1, labels.size());
@@ -704,7 +852,7 @@ void DrawDialog(ImVec2 display) {
             if (!g_dlg.onOk || g_dlg.onOk())
                 close = true;
         }
-        if (!g_dlg.noCancel && ImGui::IsKeyPressed(ImGuiKey_Escape))
+        if (!g_dlg.noCancel && ImGui::IsKeyPressed(ImGuiKey_Escape) && escUsed != ImGui::GetFrameCount())
             close = true;
         L.stack.pop_back();
         L.left.pop_back();

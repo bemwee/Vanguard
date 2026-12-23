@@ -16,6 +16,10 @@ struct GuildCache {
     std::string icon;
     bool unavailable = false;
     std::map<std::string, Json> roles, channels, members;
+    // who is in which voice channel
+    std::map<std::string, std::string> voice;
+    // false = Discord hasn't told us yet
+    bool voiceKnown = false;
 };
 
 class Cache {
@@ -49,6 +53,10 @@ public:
     std::vector<Json> members(const std::string& gid) const;
     // the ids of everyone who has this role
     Json holders(const std::string& gid, const std::string& rid) const;
+    // "" = not in voice
+    std::string voiceChannel(const std::string& gid, const std::string& uid) const;
+    std::vector<std::string> inVoice(const std::string& gid, const std::string& cid) const;
+    bool knowsVoice(const std::string& gid) const;
     // type 0/5 sorted by position
     std::vector<Json> textChannels(const std::string& gid) const;
     // by <@&id>, id or name; null if none

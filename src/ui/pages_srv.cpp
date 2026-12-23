@@ -24,14 +24,17 @@ std::string Bytes(double n) {
 
 // Chat
 struct Chat : PageBase {
-    Fetch chans, hist;
+    Fetch chans, hist, info;
     int chan = 0, tab = 0;
+    std::vector<std::string> roles;
+    std::string rolesOf;
     std::string text, eTitle, eDesc, eColor = "#e8394d";
     bool ping = false;
 
     void Show(App&) override {
         chans.Reset();
         hist.Reset();
+        info.Reset();
         chan = 0;
     }
 
@@ -41,6 +44,11 @@ struct Chat : PageBase {
             return;
         std::string gid = a.Gid();
         chans.Ensure(a, "chatChannels", jobj({{"gid", gid}}), gid);
+        info.Ensure(a, "guildInfo", jobj({{"gid", gid}}), gid);
+        if (rolesOf != gid) {
+            roles.clear();
+            rolesOf = gid;
+        }
         Choices cc{{"", "Pick a channel..."}};
         if (chans.Ready(gid))
             for (const Json& c : chans.data().arr())
@@ -97,6 +105,10 @@ struct Chat : PageBase {
         if (ui::CardBegin("ch.send")) {
             ui::Seg("ch.tab", tab, {"Message", "Embed (fancy box)"});
             ui::Gap(10.f);
+            ui::MultiSelect("ch.roles", "Roles to ping", roles,
+                            info.Ready(gid) ? RoleOptions(info.data(), false) : std::vector<ui::Option>(),
+                            "Nobody - click to pick roles...");
+            ui::Gap(8.f);
             if (tab == 0) {
                 ui::InputMulti("ch.text", nullptr, text, 80.f);
                 ui::Gap(6.f);
@@ -120,8 +132,10 @@ struct Chat : PageBase {
                                    {"channelId", cid},
                                    {"title", eTitle},
                                    {"description", eDesc},
-                                   {"color", eColor}}),
+                                   {"color", eColor},
+                                   {"roles", RoleList()}}),
                              [this](const Json&) {
+                                 roles.clear();
                                  eTitle.clear();
                                  eDesc.clear();
                                  reload++;
@@ -130,6 +144,13 @@ struct Chat : PageBase {
             }
         }
         ui::CardEnd();
+    }
+
+    Json RoleList() const {
+        Json out = Json::array();
+        for (const std::string& r : roles)
+            out.push(r);
+        return out;
     }
 
     void SendText(App& a, const std::string& gid, const std::string& cid) {
@@ -142,12 +163,18 @@ struct Chat : PageBase {
         std::string t = text;
         bool pg2 = ping;
         App* ap = &a;
-        auto go = [this, ap, gid, cid, t, pg2]() {
-            ap->Do("chatSend", jobj({{"gid", gid}, {"channelId", cid}, {"text", t}, {"pingEveryone", pg2}}),
-                   [this](const Json&) {
-                       text.clear();
-                       reload++;
-                   });
+        Json rl = RoleList();
+        auto go = [this, ap, gid, cid, t, pg2, rl]() {
+            ap->Do(
+                "chatSend",
+                jobj({{"gid", gid}, {"channelId", cid}, {"text", t}, {"pingEveryone", pg2}, {"roles", rl}}),
+                [this](const Json& r) {
+                    if (!r["quiet"].asStr().empty())
+                        Toast(r["quiet"].asStr(), false);
+                    text.clear();
+                    roles.clear();
+                    reload++;
+                });
         };
         if (everyone)
             ui::Confirm("Ping everyone?", "This message can notify every member.", "Send it", true, go);

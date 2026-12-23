@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdarg>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
@@ -12,6 +13,10 @@
 
 #ifdef _WIN32
 #include <io.h>
+// (windows.h brings macros along that break ordinary names)
+extern "C" __declspec(dllimport) unsigned __stdcall timeBeginPeriod(unsigned ms);
+extern "C" __declspec(dllimport) unsigned __stdcall timeEndPeriod(unsigned ms);
+#pragma comment(lib, "winmm.lib")
 #else
 #include <sys/stat.h>
 #endif
@@ -321,6 +326,23 @@ std::string randomHex(size_t n) {
 }
 
 // Time
+double httpDate(const std::string& s) {
+    char mon[4] = {0};
+    int d = 0, y = 0, h = 0, m = 0, sec = 0;
+    if (std::sscanf(s.c_str(), "%*3c, %d %3s %d %d:%d:%d GMT", &d, mon, &y, &h, &m, &sec) != 6)
+        return 0;
+    static const std::string names = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    size_t at = names.find(mon);
+    if (std::strlen(mon) != 3 || at == std::string::npos || at % 3 || y < 1970 || y > 9999 || d < 1 || d > 31)
+        return 0;
+    // days since 1970, counting years from March so that a leap day comes last
+    int mo = (int)(at / 3) + 1;
+    long long yy = mo <= 2 ? y - 1 : y;
+    long long days =
+        365 * yy + yy / 4 - yy / 100 + yy / 400 + (153 * (mo > 2 ? mo - 3 : mo + 9) + 2) / 5 + d - 1 - 719468;
+    return (double)(days * 86400 + h * 3600 + m * 60 + sec);
+}
+
 double nowSec() {
     using namespace std::chrono;
     return duration_cast<duration<double>>(system_clock::now().time_since_epoch()).count();
@@ -334,6 +356,18 @@ long long nowMs() {
 void sleepMs(long long ms) {
     if (ms > 0)
         std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+}
+
+ExactSleep::ExactSleep() {
+#ifdef _WIN32
+    timeBeginPeriod(1);
+#endif
+}
+
+ExactSleep::~ExactSleep() {
+#ifdef _WIN32
+    timeEndPeriod(1);
+#endif
 }
 
 static std::tm localTm(double sec) {
@@ -590,6 +624,26 @@ std::vector<std::string> listFiles(const std::string& dir) {
         std::error_code e2;
         if (it->is_regular_file(e2))
             out.push_back(S(it->path().filename()));
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+std::vector<std::string> findFiles(const std::string& dir, const std::vector<std::string>& endings,
+                                   size_t max) {
+    std::vector<std::string> out;
+    std::error_code ec;
+    fs::recursive_directory_iterator it(P(dir), fs::directory_options::skip_permission_denied, ec), end;
+    for (; !ec && it != end && out.size() < max; it.increment(ec)) {
+        std::error_code e2;
+        if (!it->is_regular_file(e2))
+            continue;
+        std::string path = S(it->path()), low = lower(path);
+        for (const std::string& x : endings)
+            if (endsWith(low, x)) {
+                out.push_back(path);
+                break;
+            }
     }
     std::sort(out.begin(), out.end());
     return out;

@@ -171,9 +171,12 @@ Controller::Controller(Net* net, Config* cfg, const std::string& home, const Pla
     // keeps the version number inside the exe
     (void)versionMarker();
     machine_ = opt.machineId.empty() ? vg::machineId() : opt.machineId;
-    engine_.reset(new Engine(net, cfg, home, opt.engine));
     lic_.reset(new LicenseState(cfg, home, machine_, legacyActivationsPath(opt)));
     lic_->publicKeyHex = opt.publicKeyHex;
+    opt_.engine.premium = [this] {
+        return lic_->premium();
+    };
+    engine_.reset(new Engine(net, cfg, home, opt_.engine));
     impl_.reset(new Impl(*this));
     if (!plat.exePath.empty())
         Updater::cleanup(plat.exePath);

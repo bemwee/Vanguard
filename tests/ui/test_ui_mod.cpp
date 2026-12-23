@@ -343,6 +343,8 @@ TEST(ui_antiraid_save_and_ladder) {
     u.click("ar.autorole.role");
     u.idle();
     u.click("ar.autorole.role:Member");
+    u.click("ar.autorole.role:Mod");
+    u.key(ImGuiKey_Escape);
     u.type("ar.antiraid.joins", "7");
     u.blur();
     u.click("ar.antiraid.action");
@@ -360,7 +362,7 @@ TEST(ui_antiraid_save_and_ladder) {
     CHECK(c["autorole"]["enabled"].asBool());
     CHECK_EQ(c["welcome"]["message"].asStr(), "Welcome {mention} to {server}!");
     CHECK_EQ(c["welcome"]["channel"].asStr(), "100");
-    CHECK_EQ(c["autorole"]["role"].asStr(), "Member");
+    CHECK_EQ(c["autorole"]["role"].asStr(), "70, 50");
     CHECK_EQ(c["antiraid"]["joins"].asInt(), 7LL);
     CHECK_EQ(c["antiraid"]["action"].asStr(), "ban");
     // the three it came with + the one just added
@@ -493,10 +495,14 @@ TEST(ui_mod_buttons_post_and_who_can_press) {
     u.go(Page::ModButtons);
     u.idle();
     CHECK(u.seen("A panel is already posted"));
-    u.type("mb.roles", "Mod, Helper");
+    u.click("mb.roles");
+    u.click("mb.roles:Mod");
+    u.click("mb.roles:Member");
+    CHECK(u.seen("2 picked: Mod, Member"));
+    u.key(ImGuiKey_Escape);
     u.click("mb.save");
     u.idle();
-    CHECK_EQ(u.r.call("buttons", jobj({{"gid", "1"}}))["roles"].asStr(), "Mod, Helper");
+    CHECK_EQ(u.r.call("buttons", jobj({{"gid", "1"}}))["roles"].asStr(), "50, 70");
 }
 
 TEST(ui_slash_commands_list_search_register) {

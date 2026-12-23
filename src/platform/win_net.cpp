@@ -1,6 +1,6 @@
-// win_net.cpp - the real network on Windows. Web requests and the Discord gateway both go through WinHTTP, so
-// the PC's proxy settings and certificate store are used automatically. Nothing else in Vanguard talks to the
-// network.
+// win_net.cpp - the real network on Windows. Web requests, radio and the Discord connections go through
+// WinHTTP, so the PC's proxy settings and certificate store are used automatically. The sound of a voice
+// channel is sent with plain UDP. Nothing else in Vanguard talks to the network.
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -24,10 +24,13 @@
 #include "winrules.h"
 #include "winstr.h"
 #include "../core/util.h"
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <winhttp.h>
 
 #pragma comment(lib, "winhttp.lib")
+#pragma comment(lib, "ws2_32.lib")
 
 namespace vg {
 namespace {
@@ -132,21 +135,22 @@ public:
     ~WinSocket() override { shutdown(1000); }
 
     bool send(const std::string& text) override {
-        std::lock_guard<std::mutex> l(sendMu_);
-        if (stopped_.load() || sentClose_)
-            return false;
-        if (text.size() > 0xFFFFFFF0u)
-            return false;
-        return WinHttpWebSocketSend(ws_.h, WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE, (PVOID)text.data(),
-                                    (DWORD)text.size()) == ERROR_SUCCESS;
+        return sendAs(WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE, text);
     }
+
+    bool sendBinary(const std::string& data) override {
+        return sendAs(WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE, data);
+    }
+
+    bool binary() const override { return lastBinary_; }
 
     Result recv(std::string& msg, int timeoutMs, int& closeCode) override {
         std::unique_lock<std::mutex> l(mu_);
         cv_.wait_for(l, std::chrono::milliseconds(std::max(0, timeoutMs)),
                      [this] { return !queue_.empty() || closed_; });
         if (!queue_.empty()) {
-            msg = std::move(queue_.front());
+            msg = std::move(queue_.front().first);
+            lastBinary_ = queue_.front().second;
             queue_.pop_front();
             return Message;
         }
@@ -160,6 +164,13 @@ public:
     void close(int code) override { shutdown(code); }
 
 private:
+    bool sendAs(WINHTTP_WEB_SOCKET_BUFFER_TYPE type, const std::string& data) {
+        std::lock_guard<std::mutex> l(sendMu_);
+        if (stopped_.load() || sentClose_ || data.size() > 0xFFFFFFF0u)
+            return false;
+        return WinHttpWebSocketSend(ws_.h, type, (PVOID)data.data(), (DWORD)data.size()) == ERROR_SUCCESS;
+    }
+
     void finish(int code) {
         {
             std::lock_guard<std::mutex> l(mu_);
@@ -206,7 +217,8 @@ private:
                 type == WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE) {
                 {
                     std::lock_guard<std::mutex> l(mu_);
-                    queue_.push_back(std::move(acc));
+                    queue_.emplace_back(std::move(acc),
+                                        type == WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE);
                 }
                 acc.clear();
                 cv_.notify_all();
@@ -245,10 +257,59 @@ private:
     std::thread reader_;
     std::mutex mu_, sendMu_, shutdownMu_;
     std::condition_variable cv_;
-    std::deque<std::string> queue_;
-    bool closed_ = false, sentClose_ = false;
+    // message, was it binary
+    std::deque<std::pair<std::string, bool>> queue_;
+    bool closed_ = false, sentClose_ = false, lastBinary_ = false;
     int code_ = 1006;
     std::atomic<bool> stopped_{false};
+};
+
+class WinUdp : public UdpSocket {
+public:
+    explicit WinUdp(SOCKET s) : s_(s) {}
+
+    ~WinUdp() override { closesocket(s_); }
+
+    bool send(const std::string& packet) override {
+        return ::send(s_, packet.data(), (int)packet.size(), 0) == (int)packet.size();
+    }
+
+    bool recv(std::string& packet, int timeoutMs) override {
+        WSAPOLLFD p = {s_, POLLRDNORM, 0};
+        if (WSAPoll(&p, 1, std::max(0, timeoutMs)) <= 0)
+            return false;
+        char buf[2048];
+        int n = ::recv(s_, buf, (int)sizeof buf, 0);
+        if (n <= 0)
+            return false;
+        packet.assign(buf, (size_t)n);
+        return true;
+    }
+
+private:
+    SOCKET s_;
+};
+
+class WinStream : public HttpStream {
+public:
+    WinStream(HINTERNET con, HINTERNET rq) : con_(con), rq_(rq) {}
+
+    size_t read(char* out, size_t max) override {
+        // cancel() closes the handle, and that ends a read that is still waiting
+        DWORD got = 0;
+        if (cancelled_ || !WinHttpReadData(rq_.h, out, (DWORD)std::min<size_t>(max, 65536), &got))
+            return 0;
+        return got;
+    }
+
+    void cancel() override {
+        cancelled_ = true;
+        rq_.close();
+    }
+
+private:
+    Handle con_, rq_;
+    std::atomic<bool> cancelled_{false};
 };
 
 class WinNet : public Net {
@@ -260,6 +321,13 @@ public:
             s = WinHttpOpen(L"Vanguard/11", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
                             WINHTTP_NO_PROXY_BYPASS, 0);
         session_.h = s;
+        WSADATA wsa;
+        winsock_ = WSAStartup(MAKEWORD(2, 2), &wsa) == 0;
+    }
+
+    ~WinNet() override {
+        if (winsock_)
+            WSACleanup();
     }
 
     HttpResponse http(const HttpRequest& req) override {
@@ -398,6 +466,69 @@ public:
         return std::unique_ptr<WebSocket>(new WinSocket(conRaw, sock));
     }
 
+    std::unique_ptr<UdpSocket> openUdp(const std::string& host, int port, std::string& err) override {
+        addrinfo hints = {}, *found = nullptr;
+        hints.ai_family = AF_UNSPEC;
+        hints.ai_socktype = SOCK_DGRAM;
+        hints.ai_protocol = IPPROTO_UDP;
+        if (getaddrinfo(host.c_str(), std::to_string(port).c_str(), &hints, &found) != 0) {
+            err = "Could not find the voice server.";
+            return nullptr;
+        }
+        SOCKET s = INVALID_SOCKET;
+        for (addrinfo* a = found; a && s == INVALID_SOCKET; a = a->ai_next) {
+            s = socket(a->ai_family, a->ai_socktype, a->ai_protocol);
+            if (s != INVALID_SOCKET && connect(s, a->ai_addr, (int)a->ai_addrlen) != 0) {
+                closesocket(s);
+                s = INVALID_SOCKET;
+            }
+        }
+        freeaddrinfo(found);
+        if (s == INVALID_SOCKET) {
+            err =
+                "Could not reach the voice server (Windows error " + std::to_string(WSAGetLastError()) + ").";
+            return nullptr;
+        }
+        return std::unique_ptr<UdpSocket>(new WinUdp(s));
+    }
+
+    std::unique_ptr<HttpStream> openStream(const std::string& url, const Headers& headers,
+                                           std::string& err) override {
+        winrules::ParsedUrl u = winrules::parseUrl(url);
+        if (!session_.h || !u.ok || (u.scheme != "http" && u.scheme != "https")) {
+            err = "That web address is not valid.";
+            return nullptr;
+        }
+        auto failed = [&err] {
+            err = describeError(GetLastError());
+            return nullptr;
+        };
+        Handle con(WinHttpConnect(session_.h, toWide(u.host).c_str(), (INTERNET_PORT)u.port, 0));
+        if (!con.h)
+            return failed();
+        Handle rq(WinHttpOpenRequest(con.h, L"GET", toWide(u.path).c_str(), nullptr, WINHTTP_NO_REFERER,
+                                     WINHTTP_DEFAULT_ACCEPT_TYPES, u.secure() ? WINHTTP_FLAG_SECURE : 0));
+        if (!rq.h)
+            return failed();
+        WinHttpSetTimeouts(rq.h, 10000, 10000, 10000, 15000);
+        std::wstring hdr;
+        for (const auto& h : headers)
+            hdr += toWide(winrules::cleanHeaderValue(h.first) + ": " + winrules::cleanHeaderValue(h.second) +
+                          "\r\n");
+        if (!WinHttpSendRequest(rq.h, hdr.empty() ? WINHTTP_NO_ADDITIONAL_HEADERS : hdr.c_str(), (DWORD)-1,
+                                WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
+            !WinHttpReceiveResponse(rq.h, nullptr))
+            return failed();
+        HttpResponse head;
+        head.status = std::atoi(queryString(rq.h, WINHTTP_QUERY_STATUS_CODE).c_str());
+        head.headers = parseRawHeaders(queryString(rq.h, WINHTTP_QUERY_RAW_HEADERS_CRLF));
+        std::unique_ptr<HttpStream> s(new WinStream(con.h, rq.h));
+        // both handles belong to the stream now
+        con.h = rq.h = nullptr;
+        s->head = head;
+        return s;
+    }
+
 private:
     HttpResponse once(const std::string& method, const winrules::ParsedUrl& u, const Headers& headers,
                       const std::string& body, int timeoutMs) {
@@ -476,6 +607,7 @@ private:
     }
 
     Handle session_;
+    bool winsock_ = false;
 };
 
 }  // namespace

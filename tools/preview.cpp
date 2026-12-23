@@ -188,6 +188,8 @@ int main(int argc, char** argv) {
         else
             only.push_back(a);
     }
+    // must outlive the window
+    fake::Voice voice("102", "900");
     bool modMode = mode == "--mod", ownerMode = mode == "--owner";
     Ui u(!(modMode || ownerMode));
     if (!look.empty()) {
@@ -217,6 +219,15 @@ int main(int argc, char** argv) {
     // a busy moderation server: chat, cases, a ban, notes, an auto-mod catch
     if (modMode) {
         seedModGuild(u.r.d);
+        const std::pair<const char*, int> more[] = {{"Admin", 0xE74C3C},     {"Senior Mod", 0xE67E22},
+                                                    {"Helper", 0xF1C40F},    {"Streamer", 0x9B59B6},
+                                                    {"Supporter", 0x2ECC71}, {"Events", 0x1ABC9C},
+                                                    {"Giveaways", 0x3498DB}, {"Muted", 0}};
+        int ri = 200;
+        for (const auto& x : more) {
+            u.r.d.addRole("1", std::to_string(ri++), x.first, 2, "0");
+            u.r.d.guilds["1"].roles.back()["color"] = x.second;
+        }
         // enough channels to need scrolling
         for (int k = 1; k <= 40; k++)
             u.r.d.addChannel("1", std::to_string(5000 + k), "room-" + std::to_string(k), 0, "103", 10 + k);
@@ -277,6 +288,28 @@ int main(int argc, char** argv) {
     if (!ownerMode)
         u.r.call("start");
     u.settle();
+    if (modMode && !only.empty() && (only[0] == "music" || only[0] == "levels" || only[0] == "giveaways")) {
+        u.band(voice);
+        Engine& e = u.r.c->engine();
+        Json board = Json::object();
+        const std::pair<const char*, int> people[] = {{"alice", 9120}, {"bob", 7450},  {"nova", 5210},
+                                                      {"kai", 3980},   {"luna", 2400}, {"rex", 890},
+                                                      {"mia", 310}};
+        int id = 3000;
+        for (const auto& p : people)
+            board[std::to_string(id++)] = jarr({p.second, p.first});
+        atomicWrite(pathJoin(e.store.dir, "levels.json"), jobj({{"1", board}}).dump());
+        e.community.startGiveaway("1", "100", "Discord Nitro (1 month)", 86400 * 2, 1, "", "owner");
+        e.community.startGiveaway("1", "100", "Game key", 3600, 2, "", "owner");
+        for (const char* uid : {"21", "22", "10"})
+            e.community.enter("1", u.member(uid), e.community.giveaways("1").at(0)["id"].asStr());
+        e.community.endGiveaway("1", "100", "", "owner");
+        if (only[0] == "music") {
+            for (const char* t : {"Blue Hour", "City Lights", "Night Radio", "Open Sky"})
+                e.music.play("1", "102", {e.music.find(t)});
+            sleepMs(6000);
+        }
+    }
     for (int i = 0; i < (int)Page::Count; i++) {
         Page p = (Page)i;
         std::string k = PageKey(p);
@@ -294,7 +327,9 @@ int main(int argc, char** argv) {
             continue;
         }
         if (!open.empty()) {
-            u.click(open);
+            // "id,id,id" clicks them one after the other
+            for (const std::string& id : split(open, ','))
+                u.click(id);
             k += "_open";
         }
         shot(u, R, k);

@@ -104,7 +104,7 @@ static bool goodName(const std::string& n) {
 
 TEST(slash_definitions_are_valid_for_discord) {
     auto defs = interactions::definitions();
-    CHECK_EQ(defs.size(), (size_t)51);
+    CHECK_EQ(defs.size(), (size_t)67);
     CHECK(defs.size() <= 100);
     std::set<std::string> names;
     for (const Json& d : defs.arr()) {
@@ -140,7 +140,8 @@ TEST(slash_definitions_are_valid_for_discord) {
           "unlockdown", "raidmode", "stats",      "automod", "help",       "reason",     "watch",
           "unwatch",    "modstats", "snipe",      "say",     "vmute",      "vunmute",    "vdeafen",
           "vundeafen",  "vkick",    "vmove",      "massban", "cleanjoins", "serverinfo", "report",
-          "suggest",    "tag",      "ticket",     "rebuild"})
+          "suggest",    "tag",      "ticket",     "rebuild", "play",       "queue",      "giveaway",
+          "poll",       "rank"})
         CHECK(names.count(c));
     CHECK_EQ(interactions::commands().size() + 2, defs.size());
 }
@@ -169,6 +170,7 @@ TEST(slash_permissions_and_basic_replies) {
         std::string h = card(r)["description"].asStr();
         CHECK(contains(h, "/report"));
         CHECK(!contains(h, "/warn`"));
+        r.E().modules.save("1", "music", jobj({{"enabled", true}}));
         run(r, slash(r, "10", "help"));
         h = card(r)["description"].asStr();
         CHECK(contains(h, "/warn`"));

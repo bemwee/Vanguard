@@ -44,6 +44,8 @@ struct Platform {
     std::function<std::string(const std::string& title, const std::string& filter)> pickFile;
     // "" = cancelled
     std::function<std::string(const std::string& title, const std::string& name)> saveFile;
+    // "" = cancelled
+    std::function<std::string(const std::string& title)> pickFolder;
     // starts the program again (the caller then closes the window)
     std::function<bool(const std::string& exePath)> restart;
     /// a PNG / JPEG / GIF / WebP file's contents -> w x h pixels, 4 bytes each (red, green, blue, alpha)
@@ -146,8 +148,9 @@ private:
     Platform plat_;
     ControllerOptions opt_;
     std::string machine_;
-    std::unique_ptr<Engine> engine_;
+    // the engine asks it, so it goes last
     std::unique_ptr<LicenseState> lic_;
+    std::unique_ptr<Engine> engine_;
     mutable std::mutex mu_;
     std::string banned_;
     std::string banNote_;

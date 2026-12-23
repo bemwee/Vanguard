@@ -1,7 +1,7 @@
 // vanguard.rc - the program's icon, its manifest (high-DPI, UTF-8) and the version shown in the file's Properties.
 // Keep the numbers in step with src/core/version.h (a test checks that they match).
-#define VG_VERSION_NUMBER 12,2,1,0
-#define VG_VERSION_TEXT "12.2.1"
+#define VG_VERSION_NUMBER 12,2,3,0
+#define VG_VERSION_TEXT "12.2.3"
 
 1 ICON "vanguard.ico"
 1 24 "vanguard.manifest"

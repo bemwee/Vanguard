@@ -25,6 +25,7 @@
 #include "../ui/logo.h"
 #include "../ui/theme.h"
 #include "../ui/widgets.h"
+#include "win_audio.h"
 #include "win_net.h"
 #include "win_platform.h"
 
@@ -478,6 +479,7 @@ int Run(HINSTANCE inst, bool restarted) {
     vg::winplat::fillPlatform(plat);
     vg::ControllerOptions opt;
     opt.askSignIn = true;
+    opt.engine.openAudio = vg::winplat::openMusicFile;
     std::unique_ptr<vg::Controller> ctl(new vg::Controller(net.get(), &cfg, cfg.dir, plat, opt));
 
     // the saved look, so the window opens in the right colours

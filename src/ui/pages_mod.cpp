@@ -25,7 +25,7 @@ const ActionKind kKinds[] = {{"warn", "Warn", "Gives a warning and saves a case.
                              {"softban", "Soft-ban", "Bans and unbans to wipe their recent messages."},
                              {"unban", "Unban", "Lets a banned person come back."},
                              {"nick", "Change nickname", "Set or clear their nickname."},
-                             {"role", "Give / take a role", "Add or remove a role."},
+                             {"role", "Give / take roles", "Add or remove one or more roles."},
                              {"note", "Add a note", "A private note only moderators see."},
                              {"clearwarns", "Clear warnings", "Forgives all active warnings."}};
 
@@ -53,7 +53,9 @@ bool Danger(const std::string& k) {
 }
 
 struct ActState {
-    std::string gid, uid, name, reason, duration = "10m", nick, role, note, err;
+    std::string gid, uid, name, reason, duration = "10m", nick, note, err;
+    std::vector<std::string> roles;
+    std::vector<ui::Option> allRoles;
     int kind = 0, days = 0, add = 0, dm = 0, tpl = 0;
     bool busy = false, armed = false;
     std::vector<std::string> templates;
@@ -77,6 +79,7 @@ void OpenActionDialog(App& a, const std::string& gid, const std::string& uid, co
         for (const Json& x : t.arr())
             st->templates.push_back(x.asStr());
     });
+    Query(a, "guildInfo", jobj({{"gid", gid}}), [st](const Json& i) { st->allRoles = RoleOptions(i, true); });
     App* ap = &a;
     ui::Dialog d;
     d.title = "Moderate " + name;
@@ -135,9 +138,9 @@ void OpenActionDialog(App& a, const std::string& gid, const std::string& uid, co
             ui::Gap(8.f);
         }
         if (Needs(k, "role")) {
-            ui::Input("ac.role", "Role", st->role, "Role name or ID");
+            ui::MultiSelect("ac.role", "Roles", st->roles, st->allRoles, "Click to pick roles...");
             ui::Gap(8.f);
-            ui::Select("ac.add", "Do what", st->add, {"Give the role", "Take the role away"}, 260.f);
+            ui::Select("ac.add", "Do what", st->add, {"Give the roles", "Take the roles away"}, 260.f);
             ui::Gap(8.f);
         }
         if (Needs(k, "note")) {
@@ -177,9 +180,11 @@ void OpenActionDialog(App& a, const std::string& gid, const std::string& uid, co
                                       : st->days == 2 ? 7
                                                       : 0},
                        {"nick", st->nick},
-                       {"role", st->role},
+                       {"roles", Json::array()},
                        {"add", st->add == 0},
                        {"note", st->note}});
+        for (const std::string& r : st->roles)
+            p["roles"].push(r);
         if (Needs(k, "dm") && st->dm > 0)
             p["dm"] = st->dm == 1;
         ap->C().async("act", p, [st, after](const Controller::Result& r) {
@@ -902,7 +907,7 @@ struct AntiRaid : PageBase {
             d.Set(cfg.data()["cfg"], gid);
             LoadSteps();
         }
-        Choices chans = ChannelChoices(info.data()), roles = RoleChoices(info.data());
+        Choices chans = ChannelChoices(info.data());
         const Json& raid = info.data()["raid"];
         bool on = raid["on"].asBool();
         ui::Gap(14.f);
@@ -1007,11 +1012,12 @@ struct AntiRaid : PageBase {
         ui::ColumnEnd();
         ImGui::SameLine(0.f, 16.f);
         ui::ColumnBegin(w[1]);
-        if (ui::CardBegin("ar.role", "Automatic role", "Give every new member a role when they join.")) {
-            DSwitch(d, "ar", "autorole.enabled", "Give a role on join",
-                    "The bot's own role must sit above it.");
+        if (ui::CardBegin("ar.role", "Automatic role",
+                          "Give every new member one or more roles when they join.")) {
+            DSwitch(d, "ar", "autorole.enabled", "Give roles on join",
+                    "The bot's own role must sit above them.");
             ui::Gap(8.f);
-            DPick(d, "ar", "autorole.role", "Role", roles);
+            DRoles(d, "ar", "autorole.role", "Roles", info.data(), true);
         }
         ui::CardEnd();
         ui::Gap(14.f);
@@ -1135,7 +1141,7 @@ struct AutoModPage : PageBase {
         if (ui::CardBegin("am.catch", "What to catch")) {
             DSwitch(
                 d, "am", "badwords_on", "Bad words",
-                "Also catches sneaky spellings like b4dw0rd. Put a * after a word to catch longer ones too: scam*");
+                "Also catches sneaky spellings like b4dw0rd. Put a * after a word to catch longer ones too: scam*. No * needed for a plain word.");
             DArea(d, "am", "badwords", "Your word list (commas or new lines)", 70.f);
             ui::Gap(8.f);
             DSwitch(d, "am", "invites_on", "Discord invites", "Stops advertising other servers.");
@@ -1205,10 +1211,11 @@ struct AutoModPage : PageBase {
         ui::CardEnd();
         ui::Gap(14.f);
         if (ui::CardBegin("am.ex", "Exceptions & log")) {
-            DSwitch(d, "am", "ignore_mods", "Ignore moderators",
-                    "Anyone who can manage messages is skipped.");
+            DSwitch(
+                d, "am", "ignore_mods", "Ignore moderators",
+                "Anyone who can manage messages is skipped. In #rules and other staff-only channels they always are.");
             ui::Gap(8.f);
-            DText(d, "am", "exempt_roles", "Skip these roles", "role names, comma separated");
+            DRoles(d, "am", "exempt_roles", "Skip these roles", info.data(), false);
             ui::Gap(8.f);
             DText(d, "am", "exempt_channels", "Skip these channels", "channel names, comma separated");
             ui::Gap(8.f);
@@ -1351,8 +1358,7 @@ struct ModButtons : PageBase {
         if (ui::CardBegin(
                 "mb.who", "Who can press them",
                 "People with Discord's own moderation permissions can always use the buttons. You can allow extra roles for everyday actions (timeouts, warnings, notes, deleting messages, nicknames).")) {
-            DText(d, "mb", "roles", "Extra roles", "e.g. Moderator, Helper");
-            Help("Separate roles with commas - names or IDs.");
+            DRoles(d, "mb", "roles", "Extra roles", info.data(), false);
             ui::Gap(8.f);
             if (ui::Btn("mb.save", "Save", Icon::Check, BtnStyle::Ghost))
                 a.Do("setButtons", jobj({{"gid", gid}, {"roles", d.S("roles")}}), nullptr, "Saved.");

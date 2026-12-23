@@ -4,17 +4,18 @@
 #include "account.h"
 #include "logo.h"
 #include "pages.h"
+#include "whatsnew.h"
 
 namespace vg {
 
 const char* PageKey(Page p) {
     static const char* const k[] = {
-        "dashboard",  "connect",  "channels", "members",  "verify",    "backups",    "activity",
-        "moderation", "modtools", "cases",    "antiraid", "automod",   "modbuttons", "slash",
-        "eventlog",   "antinuke", "tickets",  "reports",  "selfroles", "replies",    "schedule",
-        "names",      "streamer", "staff",    "bulk",     "insights",  "chat",       "srvchannels",
-        "srvmembers", "logs",     "database", "bots",     "profile",   "presence",   "modules",
-        "customize",  "info",     "settings", "license",  "news",      "updates",    "owner"};
+        "dashboard",  "connect",  "channels",  "members", "verify",     "backups",  "activity", "moderation",
+        "modtools",   "cases",    "antiraid",  "automod", "modbuttons", "slash",    "eventlog", "antinuke",
+        "tickets",    "reports",  "selfroles", "replies", "schedule",   "names",    "streamer", "staff",
+        "bulk",       "insights", "music",     "levels",  "giveaways",  "rooms",    "chat",     "srvchannels",
+        "srvmembers", "logs",     "database",  "bots",    "profile",    "presence", "modules",  "customize",
+        "info",       "settings", "license",   "news",    "updates",    "owner"};
     return (int)p >= 0 && (int)p < (int)Page::Count ? k[(int)p] : "";
 }
 
@@ -34,6 +35,11 @@ const std::vector<NavGroup>& Nav() {
     static const std::vector<NavGroup> n = {
         {"OVERVIEW",
          {{Page::Dashboard, "Dashboard", Icon::Dashboard}, {Page::Connect, "Connect", Icon::Bolt}}},
+        {"MUSIC & FUN",
+         {{Page::Music, "Music", Icon::Note},
+          {Page::Levels, "Levels", Icon::Crown},
+          {Page::Giveaways, "Giveaways", Icon::Bolt},
+          {Page::Rooms, "Voice Rooms", Icon::Users}}},
         {"RESTORE",
          {{Page::Channels, "Channels", Icon::Hash},
           {Page::Members, "Members", Icon::Users},
@@ -163,6 +169,13 @@ void App::Do(const std::string& action, const Json& params, std::function<void(c
         if (ok)
             ok(r.data);
     });
+}
+
+std::string App::PickFolder(const char* title) {
+    if (c_.platform().pickFolder)
+        return c_.platform().pickFolder(title);
+    Toast("This computer can't open a folder chooser here.", false);
+    return "";
 }
 
 std::string App::PickFile(const char* title, const char* filter, bool save, const char* suggested) {
@@ -458,6 +471,13 @@ void App::DrawSidebar(ImVec2 display) {
             DrawIcon(dl, it->ic, ImVec2(mn.x + 26.f, (mn.y + mx.y) * .5f), 18.f, Mix(tc, col::accentHi, s),
                      1.6f);
             Txt(dl, F.body, ImVec2(mn.x + 48.f, (mn.y + mx.y) * .5f - F.body->FontSize * .5f), tc, it->label);
+            if (IsNew(it->p)) {
+                ImVec2 ts = TextSz(F.small, "NEW");
+                ImVec2 a(mx.x - ts.x - 20.f, (mn.y + mx.y) * .5f - 9.f),
+                    b(mx.x - 8.f, (mn.y + mx.y) * .5f + 9.f);
+                dl->AddRectFilled(a, b, Fade(col::accent), Corner(9.f));
+                TxtC(dl, F.small, a, b, TextOn(col::accent), "NEW");
+            }
             if (it->p == Page::News && unread > 0) {
                 std::string n = std::to_string(unread);
                 ImVec2 ts = TextSz(F.small, n.c_str());

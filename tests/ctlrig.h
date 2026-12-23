@@ -25,6 +25,14 @@ struct RouterNet : Net {
     std::unique_ptr<WebSocket> openSocket(const std::string& u, std::string& e) override {
         return d->openSocket(u, e);
     }
+
+    std::unique_ptr<UdpSocket> openUdp(const std::string& host, int port, std::string& e) override {
+        return d->openUdp(host, port, e);
+    }
+
+    std::unique_ptr<HttpStream> openStream(const std::string& u, const Headers& h, std::string& e) override {
+        return d->openStream(u, h, e);
+    }
 };
 
 /// a source server (id 1, "Old Server") with categories, channels, roles and members, and an empty target (id
@@ -113,7 +121,7 @@ struct Rig {
         plat.exeDir = td.file("app");
         makeDirs(plat.exeDir);
         plat.exePath = pathJoin(plat.exeDir, "Vanguard.exe");
-        writeFile(plat.exePath, orig::fakeExe("12.2.1"));
+        writeFile(plat.exePath, orig::fakeExe("12.2.3"));
         plat.openUrl = [this](const std::string& u) {
             openedUrls.push_back(u);
             return true;

@@ -61,6 +61,16 @@ public:
         return sendJson(jobj({{"op", 8}, {"d", jobj({{"guild_id", gid}, {"query", ""}, {"limit", 0}})}}));
     }
 
+    /// goes into a voice channel, or out of voice when it is empty. Discord answers with VOICE_STATE_UPDATE
+    /// and VOICE_SERVER_UPDATE.
+    bool joinVoice(const std::string& gid, const std::string& channelId) {
+        return sendJson(jobj({{"op", 4},
+                              {"d", jobj({{"guild_id", gid},
+                                          {"channel_id", channelId.empty() ? Json() : Json(channelId)},
+                                          {"self_mute", false},
+                                          {"self_deaf", true}})}}));
+    }
+
     // change status/activity right now
     bool setPresence(const Json& p);
 

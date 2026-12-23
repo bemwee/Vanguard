@@ -1,6 +1,6 @@
 # Vanguard Terms of Use
 
-*Last updated: 21 December 2026 (applies to Vanguard 12.0.0 and newer)*
+*Last updated: 23 December 2026 (applies to Vanguard 12.0.0 and newer)*
 
 By downloading, installing or using Vanguard ("the Program") you agree to these terms. If you do not agree, do not use it.
 
@@ -20,6 +20,7 @@ You agree to:
 * use Vanguard only on servers you own or are **authorised to moderate** by their owner;
 * keep your bot token, OAuth secret and licence key private. Whoever has your token controls your bot. Anything done with it is your responsibility;
 * tell your community that moderation and logging exist, and handle their data lawfully (see the [Privacy Policy](PRIVACY.md));
+* only play music in your server that you have the right to play there: your own files, or stations that allow it;
 * check your own local laws and your server's rules before using features such as logging, banning, bulk actions and anti-nuke.
 
 ## 4. What you must not do
@@ -33,13 +34,14 @@ You agree to:
 
 ## 5. Licence keys and revocation
 
-Some features need a licence key. A key is personal to you and may not be shared or resold. The owner may revoke a key or a computer, for example for abuse, payment fraud or resale. Asking for a refund you are entitled to is never a reason to revoke anything else. The program then stops working on that computer. A revoked computer is identified only by its anonymous ID (see the Privacy Policy).
+Some features need a licence key (Premium): Music, Levels, Giveaways, Voice Rooms, Streamer Mode, Bulk Actions and Insights. The License page always shows the current list. A key is personal to you and may not be shared or resold. The owner may revoke a key or a computer, for example for abuse, payment fraud or resale. Asking for a refund you are entitled to is never a reason to revoke anything else. The program then stops working on that computer. A revoked computer is identified only by its anonymous ID (see the Privacy Policy).
 
 **No subscriptions and no surprise charges:**
 
 * Premium keys are paid. It is a **one-time payment** made directly to the seller, before you get the key. The program itself takes no payments and never asks for card or bank details.
 * A key has a fixed length, or is lifetime. When it runs out, it simply ends. **Nothing renews by itself**, so there is nothing to cancel.
 * There is no free trial that turns into a paid plan.
+* A key can be made for **one computer**. You are told before you pay. Its time starts when it is made, and it works on that computer only. If you change your PC, write to the seller for a new key for the time that is left.
 * The License page shows how much time is left, and **Remove my key** removes the key at any time.
 * If you **buy** a key from us, you can cancel within 14 days for a full refund. Write to us in the same place where you bought it. You are told who the seller is and the full price before you pay.
 * If a **middleman** is used, they hold the payment and the key until both are confirmed. Your contract is still with the seller, and so is your right to a refund.

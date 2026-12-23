@@ -23,6 +23,8 @@ std::unique_ptr<PageBase> MakePage(Page p) {
     if (!r)
         r = MakeModulePage(p);
     if (!r)
+        r = MakeFunPage(p);
+    if (!r)
         r = MakeSrvPage(p);
     if (!r)
         r = MakeBotPage(p);

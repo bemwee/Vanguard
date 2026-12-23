@@ -83,6 +83,7 @@ void Impl::checkBan(bool lg) {
         }
     }
     Json bl = r.banlist();
+    c.lic_->serverTime(r.serverTime);
     // can't tell: whatever was known stays
     if (!r.reachable)
         return;

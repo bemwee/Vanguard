@@ -317,19 +317,25 @@ TEST(ui_modules_overview_opens_each_module) {
     u.go(Page::Modules);
     u.idle();
     u.secs(0.3);
-    CHECK(u.seen("Not available"));
     CHECK(u.has("md.moderation"));
     CHECK(u.has("md.music"));
-    // music isn't there: nothing happens
-    u.click("md.music");
-    CHECK_EQ(std::string(PageKey(u.page())), "modules");
 
     struct T {
         const char* id;
         const char* page;
-    } t[] = {{"md.moderation", "moderation"}, {"md.modtools", "modtools"}, {"md.cases", "cases"},
-             {"md.antiraid", "antiraid"},     {"md.automod", "automod"},   {"md.slash", "slash"},
-             {"md.modbuttons", "modbuttons"}, {"md.database", "database"}, {"md.presence", "presence"}};
+    } t[] = {{"md.moderation", "moderation"},
+             {"md.modtools", "modtools"},
+             {"md.cases", "cases"},
+             {"md.antiraid", "antiraid"},
+             {"md.automod", "automod"},
+             {"md.slash", "slash"},
+             {"md.modbuttons", "modbuttons"},
+             {"md.database", "database"},
+             {"md.presence", "presence"},
+             {"md.music", "music"},
+             {"md.levels", "levels"},
+             {"md.giveaways", "giveaways"},
+             {"md.rooms", "rooms"}};
 
     for (const T& x : t) {
         u.go(Page::Modules);

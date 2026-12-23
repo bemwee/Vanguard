@@ -100,7 +100,8 @@ static std::vector<std::string> splitList(const std::string& t) {
 
 static std::string deleet(const std::string& s) {
     std::string o = s;
-    for (char& c : o)
+    for (size_t i = 0; i < o.size(); i++) {
+        char& c = o[i];
         switch (c) {
             case '0':
                 c = 'o';
@@ -127,35 +128,107 @@ static std::string deleet(const std::string& s) {
                 c = 's';
                 break;
             case '!':
-                c = 'i';
+                // "sh!t", but not the end of "stop!"
+                if (i + 1 < o.size() && isWordCh((unsigned char)o[i + 1]))
+                    c = 'i';
                 break;
             default:
                 break;
         }
+    }
     return o;
 }
 
-/// whole-word match (or plain substring when the phrase contains a space). A * at the start or end also
-/// catches longer words: "scam*" finds "scammer".
-static bool findWord(const std::string& hay, const std::string& wIn) {
-    size_t a = wIn.find_first_not_of('*');
-    if (a == std::string::npos)
-        return false;
-    bool openL = a > 0, openR = wIn.back() == '*';
-    std::string w = wIn.substr(a, wIn.find_last_not_of('*') - a + 1);
-    bool phrase = w.find(' ') != std::string::npos;
-    for (size_t pos = hay.find(w); pos != std::string::npos; pos = hay.find(w, pos + 1)) {
-        if (phrase)
-            return true;
-        bool before =
-            openL || pos == 0 || !isWordCh((unsigned char)hay[pos - 1]) || !isWordCh((unsigned char)w[0]);
-        size_t e = pos + w.size();
-        bool after = openR || e >= hay.size() || !isWordCh((unsigned char)hay[e]) ||
-                     !isWordCh((unsigned char)w.back());
-        if (before && after)
+// Everyday words with a swear word inside. "*ass" must not catch "mass" or "password".
+static bool isHarmless(const std::string& word, size_t from, size_t len) {
+    static const char* const starts[] = {
+        // ass
+        "amass", "ambass", "assassin", "assault", "assem", "assert", "assess", "asset", "assign", "assist",
+        "associat", "assort", "assum", "assur", "bass", "biomass", "brass", "bypass", "canvass", "carcass",
+        "class", "compass", "crass", "cutlass", "embarrass", "embass", "encompass", "eyeglass", "fiberglass",
+        "glass", "grass", "harass", "hourglass", "impass", "lass", "mass", "morass", "outclass", "overpass",
+        "pass", "sass", "subclass", "sunglass", "superclass", "surpass", "trespass", "underpass", "wineglass",
+        // arse
+        "arsen", "coarse", "hearse", "hoarse", "parse", "rehearse", "sparse",
+        // hell
+        "bombshell", "eggshell", "hello", "mitchell", "nutshell", "othello", "powershell", "rachell",
+        "seashell", "shell",
+        // hoe
+        "horseshoe", "phoenix", "shoe", "snowshoe",
+        // cock, dick, knob
+        "babcock", "cockatoo", "cockpit", "cockroach", "cocktail", "dickens", "dickinson", "doorknob",
+        "gamecock", "hancock", "hitchcock", "peacock", "shuttlecock", "woodcock",
+        // cunt, twat, crap, kys
+        "heartwatch", "nightwatch", "saltwater", "scrap", "scunthorpe", "skyscrap", "skys", "wristwatch",
+        // the rest
+        "analog", "analy", "canal", "circum", "closer", "cocoon", "cucumber", "custard", "leotard", "mustard",
+        "tardy", "debugger", "document", "drape", "essex", "grape", "knight", "midnight", "night", "oxymoron",
+        "prickl", "raccoon", "retardant", "scrape", "spice", "spicy", "sussex", "therapist", "title",
+        "tonight", "tycoon"};
+    for (const char* w : starts) {
+        size_t n = std::char_traits<char>::length(w);
+        // the hit has to be part of the good word, and shorter: a list with "*mass" on it still means mass
+        if (len < n && from + len <= n && startsWith(word, w))
             return true;
     }
     return false;
+}
+
+/// Finds a listed word and gives back the whole word it was found in, or "". A * at the start or end also
+/// catches longer words: "scam*" finds "scammer".
+static std::string findWord(const std::string& hay, const std::string& wIn) {
+    size_t a = wIn.find_first_not_of('*');
+    if (a == std::string::npos)
+        return "";
+    bool openL = a > 0, openR = wIn.back() == '*';
+    std::string w = trim(wIn.substr(a, wIn.find_last_not_of('*') - a + 1));
+    if (w.empty())
+        return "";
+    auto inWord = [&](size_t i) {
+        return isWordCh((unsigned char)hay[i]);
+    };
+    for (size_t pos = hay.find(w); pos != std::string::npos; pos = hay.find(w, pos + 1)) {
+        size_t from = pos, to = pos + w.size();
+        if (isWordCh((unsigned char)w[0]))
+            while (from > 0 && inWord(from - 1))
+                from--;
+        if (isWordCh((unsigned char)w.back()))
+            while (to < hay.size() && inWord(to))
+                to++;
+        if ((from < pos && !openL) || (to > pos + w.size() && !openR))
+            continue;
+        // _mass_ is just mass in italics
+        while (from < pos && hay[from] == '_')
+            from++;
+        std::string word = hay.substr(from, to - from);
+        if (!isHarmless(word, pos - from, w.size()))
+            return word;
+    }
+    return "";
+}
+
+// Channels like #rules or #announcements, where only staff can write.
+static bool staffChannel(const Cache& cache, const std::string& gid, const Json& ch) {
+    if (!ch.isObj())
+        return false;
+    std::string name = lower(ch["name"].asStr()), id = ch["id"].text();
+    if (contains(name, "rules") || contains(name, "announcement"))
+        return true;
+    Json nobody = jobj({{"user", jobj({{"id", "0"}})}, {"roles", Json::array()}});
+    if (hasPerm(cache.perms(gid, nobody, id), P::SEND_MESSAGES))
+        return false;
+    for (const Json& r : cache.roles(gid)) {
+        Json one = nobody;
+        one["roles"] = jarr({r["id"].text()});
+        uint64_t bits = cache.perms(gid, one, id);
+        if (hasPerm(bits, P::SEND_MESSAGES) && !hasPerm(bits, P::MANAGE_MESSAGES))
+            return false;
+    }
+    return true;
+}
+
+static std::string overLimit(const std::string& what, long long n, long long limit) {
+    return what + " (" + std::to_string(n) + ", the limit is " + std::to_string(limit) + ")";
 }
 
 static bool linkTail(const std::string& s, size_t from) {
@@ -404,9 +477,9 @@ bool AutoMod::check(const Json& m, bool edited) {
     if (!exRoles.empty())
         for (const auto& rid : member["roles"].arr()) {
             Json r = e_.cache.role(gid, rid.text());
-            if (r.isObj() &&
-                std::find(exRoles.begin(), exRoles.end(), lower(r["name"].asStr())) != exRoles.end())
-                return false;
+            for (const std::string& x : exRoles)
+                if (x == rid.text() || (r.isObj() && x == lower(r["name"].asStr())))
+                    return false;
         }
     Json ch = e_.cache.channel(gid, m["channel_id"].text());
     for (auto n : splitList(s["exempt_channels"].asStr())) {
@@ -415,6 +488,9 @@ bool AutoMod::check(const Json& m, bool edited) {
         if (ch.isObj() && n == lower(ch["name"].asStr()))
             return false;
     }
+    // staff can post the rules without tripping over them
+    if (hasPerm(bits, P::MANAGE_MESSAGES) && staffChannel(e_.cache, gid, ch))
+        return false;
     std::string reason = find(m, s, bits, !edited);
     if (reason.empty())
         return false;
@@ -447,9 +523,16 @@ std::string AutoMod::find(const Json& m, const Json& s, uint64_t bits, bool coun
     }
     if (s["badwords_on"].asBool()) {
         std::string norm = deleet(low);
-        for (const auto& w : splitList(s["badwords"].asStr()))
-            if (findWord(low, w) || findWord(norm, w))
-                return "Bad word";
+        for (const auto& w : splitList(s["badwords"].asStr())) {
+            std::string hit = findWord(low, w);
+            if (hit.empty())
+                hit = findWord(norm, w);
+            if (hit.empty())
+                continue;
+            std::string why = "Bad word: \"" + clip(hit, 60) + "\"";
+            // say which entry did it when the two differ
+            return hit == w ? why : why + " (on your list as `" + clip(w, 60) + "`)";
+        }
     }
     if (s["invites_on"].asBool() && hasInvite(content))
         return "Discord invite link";
@@ -515,25 +598,26 @@ std::string AutoMod::find(const Json& m, const Json& s, uint64_t bits, bool coun
         if (letters >= 10) {
             double pct = upper * 100.0 / (double)letters;
             if (pct >= (double)s["caps_pct"].asInt())
-                return "Too many caps (" + std::to_string((long long)std::llround(pct)) + "%)";
+                return "Too many caps (" + std::to_string((long long)std::llround(pct)) + "%, the limit is " +
+                       std::to_string(s["caps_pct"].asInt()) + "%)";
         }
     }
     if (s["emoji_on"].asBool()) {
         size_t n = countEmoji(content);
         if ((long long)n > s["emoji_max"].asInt())
-            return "Too many emoji (" + std::to_string(n) + ")";
+            return overLimit("Too many emoji", (long long)n, s["emoji_max"].asInt());
     }
     if (s["lines_on"].asBool()) {
         long long n = 1 + std::count(content.begin(), content.end(), '\n');
         if (n > s["lines_max"].asInt())
-            return "Wall of text (" + std::to_string(n) + " lines)";
+            return overLimit("Too many lines", n, s["lines_max"].asInt());
     }
     if (s["spoilers_on"].asBool()) {
         long long n = 0;
         for (size_t p = content.find("||"); p != std::string::npos; p = content.find("||", p + 2))
             n++;
         if (n / 2 > s["spoilers_max"].asInt())
-            return "Too many spoilers (" + std::to_string(n / 2) + ")";
+            return overLimit("Too many spoilers", n / 2, s["spoilers_max"].asInt());
     }
     if (s["zalgo_on"].asBool()) {
         int run = 0;
@@ -660,13 +744,21 @@ void AutoMod::punish(const Json& m, const Json& s, const std::string& reason, co
                            {"value", "<#" + m["channel_id"].text() + ">"},
                            {"inline", true}}),
                      jobj({{"name", "Strike"}, {"value", std::to_string(n)}, {"inline", true}}),
-                     jobj({{"name", "Reason"}, {"value", reason}})});
+                     jobj({{"name", "Why it was caught"}, {"value", reason}})});
                 if (!m["content"].asStr().empty())
                     fields.push(jobj({{"name", "Message"}, {"value", mod::shortText(m["content"].asStr())}}));
                 fields.push(jobj({{"name", "Action"}, {"value", done.empty() ? "none" : join(done, ", ")}}));
-                if (!failed.empty())
-                    fields.push(
-                        jobj({{"name", "Failed (missing permission?)"}, {"value", join(failed, ", ")}}));
+                if (!failed.empty()) {
+                    Json who = m["member"];
+                    who["user"] = m["author"];
+                    bool admin = hasPerm(e_.cache.perms(gid, who), P::ADMINISTRATOR);
+                    fields.push(jobj(
+                        {{"name", "Didn't work"},
+                         {"value",
+                          join(failed, ", ") +
+                              (admin ? " (Discord doesn't let bots punish the owner or most admins)"
+                                     : " (is the bot missing a permission, or is its role too low?)")}}));
+                }
                 try {
                     e_.rest.send(
                         t["id"].text(),
@@ -845,13 +937,21 @@ void Raid::onJoin(const Json& d) {
     }
     const Json& ro = cfg["autorole"];
     if (ro["enabled"].asBool() && !ro["role"].asStr().empty()) {
-        Json role = e_.cache.findRole(gid, ro["role"].asStr());
-        if (role.isObj()) {
+        // one role by name (older settings), or a list of ids
+        std::vector<std::string> want{ro["role"].asStr()};
+        if (!e_.cache.findRole(gid, want[0]).isObj())
+            want = splitList(want[0]);
+        Json got = d["roles"].isArr() ? d["roles"] : Json::array();
+        for (const std::string& w : want) {
+            Json role = e_.cache.role(gid, w);
+            if (!role.isObj())
+                role = e_.cache.findRole(gid, w);
+            if (!role.isObj())
+                continue;
             try {
                 e_.rest.addRole(gid, uid, role["id"].text(), "Vanguard auto-role");
-                Json nr = d["roles"].isArr() ? d["roles"] : Json::array();
-                nr.push(role["id"].text());
-                e_.cache.setMemberRoles(gid, uid, nr);
+                got.push(role["id"].text());
+                e_.cache.setMemberRoles(gid, uid, got);
             } catch (const ApiError& e) {
                 e_.log("warn", std::string("Auto-role failed: ") + e.what());
             }

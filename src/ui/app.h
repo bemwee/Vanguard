@@ -38,6 +38,10 @@ enum class Page {
     Staff,
     Bulk,
     Insights,
+    Music,
+    Levels,
+    Giveaways,
+    Rooms,
     Chat,
     SrvChannels,
     SrvMembers,
@@ -147,6 +151,7 @@ public:
     /// filter like "*.json;*.csv".
     std::string PickFile(const char* title, const char* filter, bool save = false,
                          const char* suggested = "");
+    std::string PickFolder(const char* title);
     // the "Server" row at the top of the bot pages. true when no server is usable yet (the page should stop)
     bool ServerBar(const char* idPrefix, bool withBotButton = true);
     // Source / Target pickers at the top of the restore pages

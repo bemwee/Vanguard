@@ -1,4 +1,5 @@
 #include "fake_discord.h"
+#include "fake_voice.h"
 #include <algorithm>
 
 namespace fake {
@@ -628,6 +629,7 @@ public:
         if (closed_)
             return false;
         d_->gwIn.push_back(t);
+        d_->onGateway(Json::parse(t));
         return true;
     }
 
@@ -665,7 +667,46 @@ std::unique_ptr<WebSocket> Discord::openSocket(const std::string& url, std::stri
         err_ = "refused";
         return nullptr;
     }
+    if (voice && url.find("voice.test") != std::string::npos)
+        return voice->openSocket();
     return std::unique_ptr<WebSocket>(new FakeWs(this));
+}
+
+std::unique_ptr<UdpSocket> Discord::openUdp(const std::string&, int, std::string& e) {
+    e = voice ? "" : "no voice server";
+    return voice ? voice->openUdp() : nullptr;
+}
+
+std::unique_ptr<HttpStream> Discord::openStream(const std::string& url, const Headers&, std::string& e) {
+    e = "no such station";
+    return radio ? radio(url, e) : nullptr;
+}
+
+void Discord::voiceState(const std::string& uid, const std::string& cid) {
+    std::lock_guard<std::recursive_mutex> l(mu);
+    Json d = jobj({{"guild_id", "1"},
+                   {"user_id", uid},
+                   {"channel_id", cid.empty() ? Json() : Json(cid)},
+                   {"session_id", "vs-" + uid},
+                   {"member", guilds["1"].members[uid]}});
+    gwOut.push_back(jobj({{"op", 0}, {"t", "VOICE_STATE_UPDATE"}, {"s", 5000}, {"d", d}}).dump());
+}
+
+void Discord::onGateway(const Json& m) {
+    if (m["op"].asInt(-1) != 4)
+        return;
+    std::string cid = m["d"]["channel_id"].asStr();
+    (cid.empty() ? voiceLeaves : voiceJoins)++;
+    if (!voice)
+        return;
+    voiceState(botId, cid);
+    if (!cid.empty())
+        gwOut.push_back(
+            jobj({{"op", 0},
+                  {"t", "VOICE_SERVER_UPDATE"},
+                  {"s", 5001},
+                  {"d", jobj({{"guild_id", "1"}, {"token", "voicetoken"}, {"endpoint", "voice.test"}})}})
+                .dump());
 }
 
 }  // namespace fake

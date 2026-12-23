@@ -111,7 +111,7 @@ TEST(engine_gateway_end_to_end) {
     // slash commands registered once the server shows up
     CHECK(waitFor([&] {
         std::lock_guard<std::recursive_mutex> l(r.d.mu);
-        return r.d.commandsRegistered.size() == 51;
+        return r.d.commandsRegistered.size() == 67;
     }));
     CHECK(waitFor([&] { return startsWith(e.getG("slash_sig").asStr(), "111222333444555666:"); }));
     CHECK_EQ(r.d.count("PUT /applications/111222333444555666/commands"), 1);
@@ -306,7 +306,7 @@ TEST(engine_register_commands_signature) {
     e.cache.setAppId("111222333444555666");
     CHECK(e.registerCommands());
     CHECK_EQ(r.d.count("PUT /applications/111222333444555666/commands"), 1);
-    CHECK_EQ(r.d.commandsRegistered.size(), (size_t)51);
+    CHECK_EQ(r.d.commandsRegistered.size(), (size_t)67);
     // same list: nothing sent
     CHECK(e.registerCommands());
     CHECK_EQ(r.d.count("PUT /applications/"), 1);

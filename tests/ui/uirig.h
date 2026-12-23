@@ -7,6 +7,7 @@
 #include "imgui.h"
 #include "../t.h"
 #include "../ctlrig.h"
+#include "../fake_voice.h"
 #include "../../src/ui/app.h"
 #include "../../src/ui/pages.h"
 #include "../../src/ui/theme.h"
@@ -66,7 +67,7 @@ struct Customer {
         home = r.td.file(name + "_data");
         makeDirs(dir);
         exe = pathJoin(dir, "Vanguard.exe");
-        writeFile(exe, orig::fakeExe("12.2.1"));
+        writeFile(exe, orig::fakeExe("12.2.3"));
         plat.exeDir = dir;
         plat.exePath = exe;
         plat.restart = [this](const std::string& p) {
@@ -103,6 +104,11 @@ struct Ui {
     /// seed = the standard old/new servers; pages = start the app right away
     explicit Ui(bool seed = true) : r(seed, false) {
         r.plat.pickFile = [this](const std::string& title, const std::string&) {
+            pickAsked.push_back(title);
+            auto it = picks.find(title);
+            return it == picks.end() ? std::string() : it->second;
+        };
+        r.plat.pickFolder = [this](const std::string& title) {
             pickAsked.push_back(title);
             auto it = picks.find(title);
             return it == picks.end() ? std::string() : it->second;
@@ -317,12 +323,52 @@ struct Ui {
     // The world behind the window
 
     // A moderation server (Ui u(false); u.modServer();)
-    void modServer() {
+    void modServer(bool premium = true) {
         seedModGuild(r.d);
+        if (premium)
+            r.call("app.activate", jobj({{"key", license::makeKey(orig::kSeed, 1, 0, 0, 7, 0)}}));
         r.cfg.secretSet("bot_token", r.d.botToken);
         r.call("app.connect");
         settle();
         r.c->engine().ensureGuild("1");
+    }
+
+    /// a bot that is really online, alice in the voice channel, and a folder with songs. After modServer().
+    void band(fake::Voice& v) {
+        app.reset();
+        r.opt.engine.threads = true;
+        r.opt.engine.gatewayRecvMs = 10;
+        r.opt.engine.openAudio = [](const std::string&, std::string&) {
+            return fake::tone(440, 214);
+        };
+        r.boot();
+        app.reset(new App(*r.c));
+        app->Init();
+        r.d.voice = &v;
+        r.call("app.connect");
+        r.d.deliver("{\"op\":10,\"d\":{\"heartbeat_interval\":45000}}");
+        r.call("start");
+        r.d.deliver(jobj({{"op", 0},
+                          {"t", "READY"},
+                          {"s", 1},
+                          {"d", jobj({{"session_id", "s"},
+                                      {"resume_gateway_url", "wss://resume.test"},
+                                      {"user", jobj({{"id", "900"}, {"username", "RestoreBot"}})},
+                                      {"application", jobj({{"id", "111222333444555666"}})}})}})
+                        .dump());
+        for (int i = 0; i < 500 && r.c->engine().gatewayState() != "online"; i++)
+            sleepMs(10);
+        r.c->engine().ensureGuild("1");
+        r.d.voiceState("21", "102");
+        for (int i = 0; i < 500 && r.c->engine().cache.inVoice("1", "102").empty(); i++)
+            sleepMs(10);
+        makeDirs(r.td.file("Music"));
+        for (const char* n :
+             {"Autumn Walk", "Blue Hour", "City Lights", "Late Train", "Open Sky", "Paper Planes"})
+            writeFile(pathJoin(r.td.file("Music"), std::string(n) + ".mp3"), "x");
+        r.c->engine().music.setFolder(r.td.file("Music"));
+        r.c->engine().music.addStation("Night Radio", "https://radio.test/night");
+        settle();
     }
 
     /// somebody says something in the server: it lands in the fake's history and reaches the bot like a live

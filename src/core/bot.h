@@ -17,7 +17,11 @@
 #include "guard.h"
 #include "modcfg.h"
 #include "modules.h"
+#include "audio.h"
+#include "community.h"
+#include "music.h"
 #include "perms.h"
+#include "premium.h"
 #include "store.h"
 
 namespace vg {
@@ -397,6 +401,10 @@ struct EngineOptions {
     bool threads = true;
     // tests: a fake Discord app
     PresenceManager::Factory presenceFactory;
+    // music files; without it only radio works
+    AudioOpener openAudio;
+    // does this computer have a Premium key? (nobody to ask = no)
+    std::function<bool()> premium;
 };
 
 struct BotEvent {
@@ -421,8 +429,10 @@ public:
     AutoMod automod;
     Raid raid;
     Modules modules;
+    Community community;
     Guard guard;
     PresenceManager presence;
+    Music music;
 
     // The panel's whitelist of actions (see botapi.cpp). Throws UserError / ApiError for things the person
     // can fix.
@@ -460,6 +470,14 @@ public:
     Json getG(const std::string& key, const Json& d = Json()) const { return store.getGs("0", key, d); }
 
     void setG(const std::string& key, const Json& v) { store.setGs("0", key, v); }
+
+    bool premium() const { return opt.premium && opt.premium(); }
+
+    // throws UserError without a Premium key
+    void needPremium(const char* moduleId) const {
+        if (!premium())
+            throw UserError(vg::premium::refusal(moduleId));
+    }
 
     // Status
     Json statusCfg() const;
@@ -505,6 +523,8 @@ public:
     std::atomic<long long> msgCount{0};
     std::atomic<double> startedAt{0}, onlineAt{0};
     long long gatewayLatency() const;
+    // into a voice channel, or out of voice (""); false = the bot is offline
+    bool joinVoice(const std::string& gid, const std::string& channelId);
     std::string gatewayState() const;
     bool gatewayWanted() const;
 
